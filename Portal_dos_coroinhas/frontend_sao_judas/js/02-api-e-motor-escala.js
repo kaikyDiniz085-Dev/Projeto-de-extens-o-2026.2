@@ -114,7 +114,7 @@
         }
 
         // Inicialização limpa ao abrir a página
-        window.addEventListener("DOMContentLoaded", async () => {
+      window.addEventListener("DOMContentLoaded", () => {
             coroinhasDB.length = 0;
             missasOutubro2026.length = 0;
             escalasDB.length = 0;
@@ -123,26 +123,8 @@
             disponibilidadesDB.length = 0;
 
             injetarPainelGeradorInteligenteAdmin();
-
-            try {
-                const membrosReais = await apiFetch("/membros/");
-                coroinhasDB.push(...membrosReais.map(m => ({ ...m, isAdmin: m.is_admin })));
-
-                const selectLogin = document.getElementById("quick-user-select");
-                if (selectLogin && coroinhasDB.length > 0) {
-                    const membrosVisiveis = coroinhasDB.filter(m => m.nome !== "consertar");
-                    selectLogin.innerHTML = membrosVisiveis
-                        .map(m => `<option value="${m.id}">${m.nome}</option>`)
-                        .join("");
-                    if (membrosVisiveis.length > 0) {
-                        document.getElementById("login-email").value = membrosVisiveis[0].email;
-                    }
-                }
-            } catch (e) {
-                console.warn("Aguardando conexão com o servidor FastAPI...");
-            }
         });
-
+           
         // Autenticação e Ações CRUD na API
         async function realizarLogin(event) {
             if (event) event.preventDefault();
@@ -521,7 +503,7 @@
                         ...listaCandidatosDropdown.map(m => {
                             const qtd = contagemTemp[m.id] || 0;
                             const disp = verificarDisponibilidadeMembro(m, missa.chave_disp);
-                            return `<option value="${m.id}" ${m.id === pos.coroinha_id ? "selected" : ""}>${m.nome} (${qtd}/5) — ${disp ? "✅ Disp." : "⚪ Não marcou"}</option>`;
+                            return `<option value="${m.id}" ${m.id === pos.coroinha_id ? "selected" : ""}>${m.nome} (${qtd}/5) — ${disp ? "Disp." : "Não marcou"}</option>`;
                         })
                     ].join("");
 
@@ -631,13 +613,13 @@
                     <div class="card-header bg-white border-bottom p-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
                         <div>
                             <span class="badge bg-warning text-dark fw-bold mb-1">
-                                <i class="fa-solid fa-scale-balanced me-1"></i> MOTOR OFICIAL — 9 REGRAS DA PASTORAL
+                                <i class="fa-solid fa-scale-balanced me-1"></i> Gerador de Escala
                             </span>
                             <h5 class="h6 fw-bold mb-0 text-wine">
-                                Geração Automática de Escala (42 Nomes • 9 Mestres • Máx. 5 Serviços/Mês)
+                                Distribuição de Funções por Missa
                             </h5>
                             <small class="text-muted d-block">
-                                Equipe por missa: 1 MESTRE, 1 CRUZ, 2 TOCHAS, 1 AUXILIAR e 1 MISSAL. Vagas impossíveis recebem <code>consertar</code>.
+                                Limite de 5 serviços mensais por membro.
                             </small>
                         </div>
                         <div class="d-flex flex-column align-items-end gap-2">
@@ -1496,10 +1478,10 @@
                     <div class="card-header bg-white border-bottom p-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
                         <div>
                             <span class="badge bg-wine text-warning fw-bold mb-1">
-                                <i class="fa-solid fa-lock me-1"></i> EXCLUSIVO ADMIN / COORDENAÇÃO
+                                <i class="fa-solid fa-lock me-1"></i> Configuração Mensal
                             </span>
                             <h5 class="h6 fw-bold mb-0 text-dark">
-                                Construtor do Formulário de Disponibilidade & Estrutura da Escala A4
+                                Formulário de Disponibilidade e Datas
                             </h5>
                             <small class="text-muted">
                                 Defina o mês, as datas, os horários e a liturgia de cada Santa Missa. Ao salvar, o <strong>Forms dos Coroinhas</strong> e o <strong>Layout da Folha Resumida A4</strong> assumem exatamente esta estrutura.
@@ -2259,7 +2241,7 @@
             container.innerHTML = `
                 <form id="form-simulacao-preview-admin" onsubmit="testarSubmissaoPreviewForms(event)">
                     <div class="forms-section-card">
-                        <span class="badge bg-wine mb-2 px-3 py-1 rounded-pill">PRÉ-VISUALIZAÇÃO OFICIAL</span>
+                        <span class="badge bg-wine mb-2 px-3 py-1 rounded-pill">Pré-visualização</span>
                         <h2 class="h4 font-liturgical fw-bold text-wine mb-2">
                             DISPONIBILIDADE PARA OS SERVIÇOS DE ${mesAnoTitulo.toUpperCase()} - SÃO JUDAS TADEU
                         </h2>

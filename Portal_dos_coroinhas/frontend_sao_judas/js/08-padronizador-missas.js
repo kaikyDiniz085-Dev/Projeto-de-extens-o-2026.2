@@ -96,7 +96,7 @@
                     <div id="card-padronizador-missas" class="p-3 rounded-4 border mb-4" style="background-color: #FAF6F0; border-left: 4px solid #63141B !important;">
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom">
                             <div>
-                                <span class="badge bg-wine mb-1">PADRONIZADOR AUTOMÁTICO (API LITURGIA DIÁRIA)</span>
+                                <span class="badge bg-wine mb-1">Templates de Missa</span>
                                 <h6 class="fw-bold text-dark mb-0">Templates Semanais Fixos e Geração Mensal</h6>
                             </div>
                             <div class="d-flex align-items-center gap-2">

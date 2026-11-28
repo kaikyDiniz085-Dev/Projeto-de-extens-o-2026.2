@@ -321,7 +321,282 @@
             window.scrollTo({ top: 0, behavior: "smooth" });
         }
 
+        function formatarHorarioExatoCard(horario, turno) {
+            const bruto = String(horario || (HORARIOS_TURNO && HORARIOS_TURNO[turno]) || "").trim().toUpperCase().replace("H", "");
+            const match = bruto.match(/(\d{1,2}):(\d{2})/);
+            return match ? `${match[1].padStart(2, "0")}:${match[2]}` : bruto;
+        }
+
+        let carteiraMissaAtivaId = null;
+        let carteiraMissasIdsAtuais = [];
+
+        function atualizarPeriodoEscalaNoPainel() {
+            const badgePeriodo = document.getElementById("dashboard-periodo-badge");
+            if (!badgePeriodo) return;
+
+            const mesesNomes = [
+                "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+                "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
+            ];
+
+            const fonte = (Array.isArray(escalasDB) && escalasDB.length > 0)
+                ? escalasDB
+                : (Array.isArray(missasOutubro2026) ? missasOutubro2026 : []);
+
+            const mesesUnicos = Array.from(new Set(
+                fonte
+                    .map(item => String(item.data || "").trim())
+                    .filter(d => /^\d{4}-\d{2}/.test(d))
+                    .map(d => d.slice(0, 7))
+            )).sort();
+
+            if (mesesUnicos.length === 1) {
+                const [ano, mes] = mesesUnicos[0].split("-");
+                const nomeMes = mesesNomes[parseInt(mes, 10) - 1] || mes;
+                badgePeriodo.textContent = `Escala de ${nomeMes} / ${ano}`;
+                return;
+            }
+
+            if (mesesUnicos.length > 1) {
+                const anos = new Set(mesesUnicos.map(m => m.split("-")[0]));
+                if (anos.size === 1) {
+                    const anoUnico = mesesUnicos[0].split("-")[0];
+                    const nomes = mesesUnicos.map(m => mesesNomes[parseInt(m.split("-")[1], 10) - 1]).filter(Boolean);
+                    badgePeriodo.textContent = `Escala de ${nomes.join(" / ")} ${anoUnico}`;
+                } else {
+                    const partes = mesesUnicos.map(m => {
+                        const [ano, mes] = m.split("-");
+                        return `${mesesNomes[parseInt(mes, 10) - 1] || mes}/${ano}`;
+                    });
+                    badgePeriodo.textContent = `Escala de ${partes.join(" • ")}`;
+                }
+                return;
+            }
+
+            if (typeof configFormularioAtivo === "object" && configFormularioAtivo?.mesAnoTitulo) {
+                const bruto = String(configFormularioAtivo.mesAnoTitulo).trim();
+                const partes = bruto.split("/");
+                const mesFmt = partes[0]
+                    ? partes[0].charAt(0).toUpperCase() + partes[0].slice(1).toLowerCase()
+                    : bruto;
+                badgePeriodo.textContent = partes[1]
+                    ? `Escala de ${mesFmt} / ${partes[1]}`
+                    : `Escala de ${mesFmt}`;
+            }
+        }
+
+        function formatarHorarioExatoCard(horario, turno) {
+            const bruto = String(horario || (HORARIOS_TURNO && HORARIOS_TURNO[turno]) || "").trim().toUpperCase().replace("H", "");
+            const match = bruto.match(/(\d{1,2}):(\d{2})/);
+            return match ? `${match[1].padStart(2, "0")}:${match[2]}` : bruto;
+        }
+
+        function atualizarVisualCarteiraMissas() {
+            const stack = document.getElementById("wallet-stack-missas");
+            if (!stack) return;
+
+            const cards = Array.from(stack.querySelectorAll(".wallet-card"));
+            const total = cards.length;
+            if (total === 0) return;
+
+            let idxAtivo = carteiraMissasIdsAtuais.findIndex(id => Number(id) === Number(carteiraMissaAtivaId));
+            if (idxAtivo < 0) {
+                idxAtivo = 0;
+                carteiraMissaAtivaId = carteiraMissasIdsAtuais[0];
+            }
+
+            cards.forEach((card, idx) => {
+                const dist = Math.abs(idx - idxAtivo);
+                card.classList.remove("is-before", "is-active", "is-after");
+                card.style.setProperty("--wallet-dist", Math.min(dist, 4));
+
+                if (idx === idxAtivo) {
+                    card.classList.add("is-active");
+                    card.style.zIndex = "30";
+                    card.setAttribute("aria-expanded", "true");
+                } else if (idx < idxAtivo) {
+                    card.classList.add("is-before");
+                    card.style.zIndex = String(10 + idx);
+                    card.setAttribute("aria-expanded", "false");
+                } else {
+                    card.classList.add("is-after");
+                    card.style.zIndex = String(25 - dist);
+                    card.setAttribute("aria-expanded", "false");
+                }
+            });
+
+            const contadorEl = document.getElementById("wallet-counter-text");
+            if (contadorEl) contadorEl.textContent = `${idxAtivo + 1} de ${total}`;
+
+            document.querySelectorAll("#wallet-dots-nav .wallet-dot-btn").forEach((dot, idx) => {
+                dot.classList.toggle("active", idx === idxAtivo);
+                dot.setAttribute("aria-current", idx === idxAtivo ? "true" : "false");
+            });
+        }
+
+        function selecionarCardCarteira(escalaId, event) {
+            if (event && event.target && event.target.closest("button, a")) return;
+            if (Number(carteiraMissaAtivaId) === Number(escalaId)) return;
+            carteiraMissaAtivaId = Number(escalaId);
+            atualizarVisualCarteiraMissas();
+        }
+
+        function navegarCarteiraMissas(direcao) {
+            const total = carteiraMissasIdsAtuais.length;
+            if (total <= 1) return;
+            const idxAtual = Math.max(0, carteiraMissasIdsAtuais.findIndex(id => Number(id) === Number(carteiraMissaAtivaId)));
+            const proximoIdx = (idxAtual + direcao + total) % total;
+            carteiraMissaAtivaId = carteiraMissasIdsAtuais[proximoIdx];
+            atualizarVisualCarteiraMissas();
+        }
+
+        function ehDesktopCarteira() {
+            return window.innerWidth >= 768;
+        }
+
+        function atualizarIndicadoresCarteira(idxAtivo, total) {
+            const contadorEl = document.getElementById("wallet-counter-text");
+            if (contadorEl) contadorEl.textContent = `${idxAtivo + 1} de ${total}`;
+
+            document.querySelectorAll("#wallet-dots-nav .wallet-dot-btn").forEach((dot, idx) => {
+                dot.classList.toggle("active", idx === idxAtivo);
+                dot.setAttribute("aria-current", idx === idxAtivo ? "true" : "false");
+            });
+        }
+
+        function rolarCarteiraDesktopParaIndice(idxAlvo) {
+            const stack = document.getElementById("wallet-stack-missas");
+            if (!stack) return;
+            const cards = stack.querySelectorAll(".wallet-card");
+            const cardAlvo = cards[idxAlvo];
+            if (!cardAlvo) return;
+
+            const padLeft = parseFloat(getComputedStyle(stack).paddingLeft || "0") || 0;
+            const destino = Math.max(0, cardAlvo.offsetLeft - padLeft);
+            stack.scrollTo({ left: destino, behavior: "smooth" });
+        }
+
+        function atualizarVisualCarteiraMissas(sincronizarScrollDesktop = false) {
+            const stack = document.getElementById("wallet-stack-missas");
+            if (!stack) return;
+
+            const cards = Array.from(stack.querySelectorAll(".wallet-card"));
+            const total = cards.length;
+            if (total === 0) return;
+
+            let idxAtivo = carteiraMissasIdsAtuais.findIndex(id => Number(id) === Number(carteiraMissaAtivaId));
+            if (idxAtivo < 0) {
+                idxAtivo = 0;
+                carteiraMissaAtivaId = carteiraMissasIdsAtuais[0];
+            }
+
+            cards.forEach((card, idx) => {
+                const dist = Math.abs(idx - idxAtivo);
+                card.classList.remove("is-before", "is-active", "is-after");
+                card.style.setProperty("--wallet-dist", Math.min(dist, 4));
+
+                if (idx === idxAtivo) {
+                    card.classList.add("is-active");
+                    card.style.zIndex = "30";
+                    card.setAttribute("aria-expanded", "true");
+                } else if (idx < idxAtivo) {
+                    card.classList.add("is-before");
+                    card.style.zIndex = String(10 + idx);
+                    card.setAttribute("aria-expanded", "false");
+                } else {
+                    card.classList.add("is-after");
+                    card.style.zIndex = String(25 - dist);
+                    card.setAttribute("aria-expanded", "false");
+                }
+            });
+
+            atualizarIndicadoresCarteira(idxAtivo, total);
+
+            if (sincronizarScrollDesktop && ehDesktopCarteira() && total >= 4) {
+                rolarCarteiraDesktopParaIndice(idxAtivo);
+            }
+        }
+
+        function selecionarCardCarteira(escalaId, event, vindoDeControle = false) {
+            if (event && event.target && event.target.closest("button, a")) return;
+            if (ehDesktopCarteira() && !vindoDeControle) return;
+
+            const novoId = Number(escalaId);
+            if (!vindoDeControle && Number(carteiraMissaAtivaId) === novoId) return;
+
+            carteiraMissaAtivaId = novoId;
+            atualizarVisualCarteiraMissas(vindoDeControle);
+        }
+
+        function navegarCarteiraMissas(direcao) {
+            const total = carteiraMissasIdsAtuais.length;
+            if (total <= 1) return;
+
+            const idxAtual = Math.max(0, carteiraMissasIdsAtuais.findIndex(id => Number(id) === Number(carteiraMissaAtivaId)));
+            const proximoIdx = (idxAtual + direcao + total) % total;
+            carteiraMissaAtivaId = carteiraMissasIdsAtuais[proximoIdx];
+            atualizarVisualCarteiraMissas(true);
+        }
+
+        function vincularGestosCarteiraMissas() {
+            const stack = document.getElementById("wallet-stack-missas");
+            if (!stack || stack.dataset.swipeBound === "true") return;
+            stack.dataset.swipeBound = "true";
+
+            let startX = 0;
+            let startY = 0;
+            let scrollRaf = null;
+
+            // Gestos de toque no mobile (carteira vertical)
+            stack.addEventListener("touchstart", (e) => {
+                if (ehDesktopCarteira() || !e.touches || e.touches.length !== 1) return;
+                startX = e.touches[0].clientX;
+                startY = e.touches[0].clientY;
+            }, { passive: true });
+
+            stack.addEventListener("touchend", (e) => {
+                if (ehDesktopCarteira() || !e.changedTouches || e.changedTouches.length !== 1) return;
+                const dx = e.changedTouches[0].clientX - startX;
+                const dy = e.changedTouches[0].clientY - startY;
+                if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) {
+                    navegarCarteiraMissas(dx < 0 ? 1 : -1);
+                }
+            }, { passive: true });
+
+            // Sincroniza indicador durante rolagem horizontal no desktop (>= 4 missas)
+            stack.addEventListener("scroll", () => {
+                if (!ehDesktopCarteira() || carteiraMissasIdsAtuais.length < 4) return;
+                if (scrollRaf) cancelAnimationFrame(scrollRaf);
+
+                scrollRaf = requestAnimationFrame(() => {
+                    const cards = Array.from(stack.querySelectorAll(".wallet-card"));
+                    if (cards.length === 0) return;
+
+                    const noFim = stack.scrollLeft + stack.clientWidth >= stack.scrollWidth - 8;
+                    let idxMaisProximo = 0;
+
+                    if (noFim) {
+                        idxMaisProximo = cards.length - 1;
+                    } else {
+                        let menorDiff = Infinity;
+                        cards.forEach((card, idx) => {
+                            const diff = Math.abs(card.offsetLeft - stack.scrollLeft);
+                            if (diff < menorDiff) {
+                                menorDiff = diff;
+                                idxMaisProximo = idx;
+                            }
+                        });
+                    }
+
+                    carteiraMissaAtivaId = carteiraMissasIdsAtuais[idxMaisProximo];
+                    atualizarIndicadoresCarteira(idxMaisProximo, cards.length);
+                });
+            }, { passive: true });
+        }
+
         function carregarMinhasEscalas() {
+            atualizarPeriodoEscalaNoPainel();
+
             const container = document.getElementById("container-minhas-missas");
             if (!container) return;
 
@@ -346,10 +621,11 @@
             });
 
             if (filtradas.length === 0) {
+                carteiraMissasIdsAtuais = [];
+                carteiraMissaAtivaId = null;
                 container.innerHTML = `
                     <div class="col-12">
                         <div class="p-4 text-center bg-white rounded-4 border">
-                            <i class="fa-regular fa-calendar-check fa-2x text-wine opacity-50 mb-2"></i>
                             <p class="mb-0 text-muted small">Nenhuma missa encontrada para este filtro.</p>
                         </div>
                     </div>
@@ -357,48 +633,101 @@
                 return;
             }
 
-            container.innerHTML = filtradas.map(item => {
+            carteiraMissasIdsAtuais = filtradas.map(item => Number(item.id));
+            if (!carteiraMissasIdsAtuais.includes(Number(carteiraMissaAtivaId))) {
+                carteiraMissaAtivaId = carteiraMissasIdsAtuais[0];
+            }
+
+            const classesWrapper = [
+                "missas-wallet-wrapper",
+                filtradas.length >= 2 ? "is-mobile-wallet" : "",
+                filtradas.length >= 4 ? "is-desktop-scroll" : ""
+            ].filter(Boolean).join(" ");
+
+            const cardsHTML = filtradas.map((item) => {
                 const isPendente = item.status === "PENDENTE";
+                const horarioExato = formatarHorarioExatoCard(item.horario, item.turno);
                 const infoSubstituto = item.status === "TROCA" && item.substitutoNome
-                    ? `<div class="small text-wine fw-semibold mt-2"><i class="fa-solid fa-user-check me-1"></i>Substituto: ${item.substitutoNome}</div>`
+                    ? `<div class="small text-wine fw-semibold mt-2">Substituto: ${item.substitutoNome}</div>`
                     : "";
 
                 return `
-                    <div class="col-12 col-md-6 col-lg-4">
-                        <div class="missa-card ${obterClasseCardStatus(item.status)} p-3">
-                            <div>
-                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                                    ${obterPillTurnoHTML(item.turno, item.horario)}
-                                    ${obterBadgeStatusHTML(item.status)}
-                                </div>
-                                <h5 class="h6 fw-bold text-dark mb-1">
-                                    ${formatarDataBR(item.data)} • ${item.diaSemana}
-                                </h5>
-                                <p class="small text-muted mb-2">${item.celebracao}</p>
-                                <div class="d-inline-flex align-items-center gap-2 px-2 py-1 rounded-3 bg-light border small fw-bold text-wine">
-                                    <i class="fa-solid fa-cross text-gold"></i>
-                                    <span>Função: ${item.funcao}</span>
-                                </div>
-                                ${infoSubstituto}
-                                <small class="d-block text-muted mt-2" style="font-size: 0.74rem;">
-                                    ${item.detalheStatus}
-                                </small>
-                            </div>
+                    <article class="missa-card wallet-card ${obterClasseCardStatus(item.status)}"
+                             data-escala-id="${item.id}"
+                             onclick="selecionarCardCarteira(${item.id}, event, false)">
+                        <div class="missa-card-header-row">
+                            <h5 class="missa-data-hora">
+                                ${formatarDataBR(item.data)} • ${item.diaSemana}${horarioExato ? ` • <span class="missa-hora-destaque">${horarioExato}</span>` : ""}
+                            </h5>
+                            ${obterBadgeStatusHTML(item.status)}
+                        </div>
 
-                            <div class="d-flex flex-wrap gap-2 mt-3 pt-3 border-top">
-                                <button type="button" class="btn btn-sm ${isPendente ? 'btn-secondary disabled' : 'btn-outline-danger'} flex-fill"
-                                        onclick="informarFaltaMissa(${item.id})" ${isPendente ? 'disabled' : ''}>
-                                    <i class="fa-solid fa-user-xmark me-1"></i> ${isPendente ? 'Falta Informada' : 'Informar Falta'}
-                                </button>
-                                <button type="button" class="btn btn-sm btn-wine flex-fill"
-                                        onclick="abrirModalTrocaParaMissa(${item.id})">
-                                    <i class="fa-solid fa-arrows-rotate me-1"></i> Solicitar Troca
-                                </button>
+                        <div class="wallet-card-body-collapse">
+                            <div class="wallet-card-body-inner">
+                                <div class="wallet-card-info">
+                                    <p class="missa-celebracao">${item.celebracao}</p>
+                                    <span class="missa-funcao-tag">Função: <strong>${item.funcao}</strong></span>
+                                    ${infoSubstituto}
+                                </div>
+
+                                <div class="d-flex flex-wrap gap-2 mt-3 pt-3 border-top">
+                                    <button type="button"
+                                            class="btn btn-sm ${isPendente ? 'btn-falta-desativado' : 'btn-outline-danger'} flex-fill"
+                                            onclick="event.stopPropagation(); ${isPendente ? '' : `informarFaltaMissa(${item.id})`}"
+                                            ${isPendente ? 'disabled' : ''}>
+                                        ${isPendente ? 'Falta Informada' : 'Informar Falta'}
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-sm btn-wine flex-fill"
+                                            onclick="event.stopPropagation(); abrirModalTrocaParaMissa(${item.id})">
+                                        Solicitar Troca
+                                    </button>
+                                </div>
                             </div>
                         </div>
-                    </div>
+                    </article>
                 `;
             }).join("");
+
+            const controlesHTML = filtradas.length >= 2 ? `
+                <div class="wallet-controls">
+                    <button type="button" class="wallet-nav-btn" onclick="navegarCarteiraMissas(-1)" aria-label="Missa anterior">
+                        <i class="fa-solid fa-chevron-left"></i>
+                        <span>Anterior</span>
+                    </button>
+
+                    <div class="wallet-center-indicator">
+                        <div id="wallet-dots-nav" class="wallet-dots">
+                            ${filtradas.map((item, idx) => `
+                                <button type="button"
+                                        class="wallet-dot-btn"
+                                        onclick="selecionarCardCarteira(${item.id}, null, true)"
+                                        aria-label="Selecionar missa ${idx + 1}"></button>
+                            `).join("")}
+                        </div>
+                        <span id="wallet-counter-text" class="wallet-counter-text">1 de ${filtradas.length}</span>
+                    </div>
+
+                    <button type="button" class="wallet-nav-btn" onclick="navegarCarteiraMissas(1)" aria-label="Próxima missa">
+                        <span>Próximo</span>
+                        <i class="fa-solid fa-chevron-right"></i>
+                    </button>
+                </div>
+            ` : "";
+
+            container.innerHTML = `
+                <div class="col-12">
+                    <div class="${classesWrapper}">
+                        <div id="wallet-stack-missas" class="missas-wallet-stack">
+                            ${cardsHTML}
+                        </div>
+                        ${controlesHTML}
+                    </div>
+                </div>
+            `;
+
+            atualizarVisualCarteiraMissas(false);
+            vincularGestosCarteiraMissas();
         }
 
         function filtrarMinhasMissas(filtro) {
@@ -1832,20 +2161,20 @@
             if (status === "PENDENTE") {
                 return `
                     <span class="badge-status badge-pendente">
-                        <i class="fa-solid fa-triangle-exclamation"></i> Pendente / Buscando Substituto
+                        <span class="status-dot"></span> Pendente / Buscando Substituto
                     </span>
                 `;
             }
             if (status === "TROCA") {
                 return `
                     <span class="badge-status badge-troca">
-                        <i class="fa-solid fa-repeat"></i> Substituição / Troca
+                        <span class="status-dot"></span> Substituição / Troca
                     </span>
                 `;
             }
             return `
                 <span class="badge-status badge-confirmado">
-                    <i class="fa-solid fa-circle-check"></i> Confirmado
+                    <span class="status-dot"></span> Confirmado
                 </span>
             `;
         }

@@ -3,104 +3,6 @@
         
         // ============================================================================
         (function () {
-            function injetarEstilosTopoAdminLimpo() {
-                document.getElementById("estilos-topo-admin-limpo")?.remove();
-
-                const style = document.createElement("style");
-                style.id = "estilos-topo-admin-limpo";
-                style.innerHTML = `
-                    /* 1. Limpeza do cabeçalho inicial do Admin */
-                    #view-admin > div:first-of-type .badge,
-                    #view-admin > div:first-of-type p {
-                        display: none !important;
-                    }
-
-                    #view-admin > div:first-of-type {
-                        margin-bottom: 0.85rem !important;
-                        padding-bottom: 0.75rem !important;
-                        border-bottom: 1px solid #E5DEC9 !important;
-                    }
-
-                    /* 2. Limpeza dos 4 cards superiores de indicadores (KPIs) */
-                    #view-admin > .row:first-of-type .card {
-                        border: 1px solid #E5DEC9 !important;
-                        border-radius: 10px !important;
-                        background: #FFFFFF !important;
-                        box-shadow: none !important;
-                        padding: 0.75rem 0.9rem !important;
-                    }
-
-                    /* Remove os selos sobrepostos ("3 Papéis Internos", "Monitorado", etc.) e textos longos de rodapé */
-                    #view-admin > .row:first-of-type .card .badge,
-                    #view-admin > .row:first-of-type .card small:last-child,
-                    #view-admin > .row:first-of-type .card p {
-                        display: none !important;
-                    }
-
-                    #view-admin > .row:first-of-type .card .h2,
-                    #view-admin > .row:first-of-type .card .h3,
-                    #view-admin > .row:first-of-type .card h3 {
-                        font-size: 1.5rem !important;
-                        font-weight: 800 !important;
-                        margin: 0.2rem 0 0 0 !important;
-                        line-height: 1.1 !important;
-                    }
-
-                    /* 3. Botões de rolagem horizontal (#adminTabs) curtos, sem ícones e na paleta do site */
-                    #adminTabs {
-                        display: flex !important;
-                        flex-wrap: nowrap !important;
-                        overflow-x: auto !important;
-                        overflow-y: hidden !important;
-                        gap: 0.4rem !important;
-                        padding-bottom: 0.4rem !important;
-                        margin-bottom: 1rem !important;
-                        border-bottom: 1px solid #E5DEC9 !important;
-                        -webkit-overflow-scrolling: touch;
-                        scrollbar-width: thin;
-                    }
-
-                    #adminTabs .nav-item {
-                        flex: 0 0 auto !important;
-                    }
-
-                    #adminTabs .nav-link {
-                        font-size: 0.8rem !important;
-                        font-weight: 600 !important;
-                        padding: 0.42rem 0.85rem !important;
-                        border-radius: 8px !important;
-                        white-space: nowrap !important;
-                        color: #5C4338 !important;
-                        background-color: #FFFFFF !important;
-                        border: 1px solid #E2D9C5 !important;
-                        display: inline-flex !important;
-                        align-items: center !important;
-                        gap: 0.4rem !important;
-                    }
-
-                    #adminTabs .nav-link.active {
-                        background-color: #63141B !important;
-                        border-color: #63141B !important;
-                        color: #FFFFFF !important;
-                    }
-
-                    #adminTabs .nav-link i {
-                        display: none !important;
-                    }
-
-                    /* Contador de pendências dentro do botão "Validações" harmônico com a paleta */
-                    #adminTabs .nav-link .badge {
-                        background-color: #D4AF37 !important;
-                        color: #2C1810 !important;
-                        font-size: 0.7rem !important;
-                        font-weight: 700 !important;
-                        padding: 0.18rem 0.45rem !important;
-                        border-radius: 50rem !important;
-                    }
-                `;
-                document.head.appendChild(style);
-            }
-
             function limparTopoEBotoesRolagemAdmin() {
                 const viewAdmin = document.getElementById("view-admin");
                 if (!viewAdmin) return;
@@ -178,7 +80,6 @@
             ganchosRenderAdmin.depois.push(() => limparTopoEBotoesRolagemAdmin());
 
             window.addEventListener("DOMContentLoaded", () => {
-                injetarEstilosTopoAdminLimpo();
                 setTimeout(limparTopoEBotoesRolagemAdmin, 480);
             });
         })();

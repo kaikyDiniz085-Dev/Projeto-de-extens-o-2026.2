@@ -139,100 +139,6 @@
             }
 
             // ------------------------------------------------------------------------
-            // 2. LIMPEZA DE INTERFACE E ESTILOS PADRONIZADOS
-            // ------------------------------------------------------------------------
-            function injetarEstilosConsolidadasUI() {
-                document.getElementById("estilos-fluxo-falta-urgencia")?.remove();
-                document.getElementById("estilos-consolidados-ui")?.remove();
-
-                const style = document.createElement("style");
-                style.id = "estilos-consolidados-ui";
-                style.innerHTML = `
-                    .escala-card.card-falta-abandonada {
-                        background-color: #F3F4F6 !important;
-                        border: 1px solid #D1D5DB !important;
-                        border-left: 4px solid #6B7280 !important;
-                        color: #6B7280 !important;
-                        box-shadow: none !important;
-                    }
-                    .escala-card.card-falta-abandonada h5,
-                    .escala-card.card-falta-abandonada small,
-                    .escala-card.card-falta-abandonada p {
-                        color: #6B7280 !important;
-                    }
-                    .escala-card.card-falta-abandonada .badge-turno {
-                        background-color: #E5E7EB !important;
-                        color: #374151 !important;
-                        border-color: #D1D5DB !important;
-                    }
-                    .badge-falta-abandonada {
-                        background-color: #4B5563 !important;
-                        color: #FFFFFF !important;
-                        font-size: 0.72rem;
-                        padding: 0.25rem 0.55rem;
-                        border-radius: 50rem;
-                        font-weight: 600;
-                        display: inline-flex;
-                        align-items: center;
-                        gap: 0.3rem;
-                    }
-                    .aviso-urgencia-destaque {
-                        background-color: #FFF8EB;
-                        border: 1px solid #FCD34D;
-                        border-left: 4px solid #D97706;
-                        border-radius: 8px;
-                        padding: 0.7rem 0.85rem;
-                    }
-                    .btn-acao-compacto-falta {
-                        padding: 0.45rem 0.8rem !important;
-                        font-size: 0.82rem !important;
-                        border-radius: 8px !important;
-                        display: flex !important;
-                        align-items: center !important;
-                        justify-content: space-between !important;
-                    }
-                `;
-                document.head.appendChild(style);
-            }
-
-            function limparTextosRedundantesDOM() {
-                // Remove emojis de atributos data-label nas tabelas responsivas
-                document.querySelectorAll("td[data-label]").forEach(td => {
-                    const limpo = (td.getAttribute("data-label") || "")
-                        .replace(/[^\w\sÀ-ÿ\/()-]/g, "")
-                        .trim();
-                    td.setAttribute("data-label", limpo);
-                });
-
-                // Simplifica textos dos cabecalhos de paineis administrativos caso existam
-                const cardIA = document.getElementById("card-gerador-inteligente-ia");
-                if (cardIA) {
-                    const badge = cardIA.querySelector(".badge");
-                    if (badge) badge.textContent = "GERADOR AUTOMÁTICO DE ESCALA";
-                    const h5 = cardIA.querySelector("h5");
-                    if (h5) h5.textContent = "Distribuição de Funções por Missa";
-                    const small = cardIA.querySelector(".card-header small");
-                    if (small) small.textContent = "Limite de 5 serviços mensais por membro.";
-                }
-
-                const paneForms = document.getElementById("admin-pane-construtor-forms");
-                if (paneForms) {
-                    const badge = paneForms.querySelector(".card-header .badge");
-                    if (badge) badge.textContent = "CONFIGURAÇÃO MENSAL";
-                    const h5 = paneForms.querySelector(".card-header h5");
-                    if (h5) h5.textContent = "Formulário de Disponibilidade e Datas";
-                }
-
-                const paneCred = document.getElementById("admin-pane-credenciais");
-                if (paneCred) {
-                    const badge = paneCred.querySelector(".card-header .badge");
-                    if (badge) badge.textContent = "CONTROLE DE ACESSO";
-                    const h5 = paneCred.querySelector(".card-header h5");
-                    if (h5) h5.textContent = "Usuários, E-mails e Senhas";
-                }
-            }
-
-            // ------------------------------------------------------------------------
             // 3. CONTROLE DE VISIBILIDADE POR PERFIL (NAVEGACAO E ATALHOS)
             // ------------------------------------------------------------------------
             function aplicarRestricoesVisuaisDePerfil() {
@@ -481,13 +387,17 @@
                 renderizarAvisosAoRemetenteNoPerfil();
             };
 
-            window.reenviarSolicitacaoParaOutroColega = function (escalaOrigemId, data1, turno1) {
+          window.reenviarSolicitacaoParaOutroColega = function (escalaOrigemId, data1, turno1) {
                 let idEscala = escalaOrigemId ? Number(escalaOrigemId) : null;
                 if (!idEscala && data1 && Array.isArray(escalasDB)) {
                     const enc = escalasDB.find(e => e.data === data1 && e.turno === turno1);
                     if (enc) idEscala = enc.id;
                 }
-                abrirModalTroca(idEscala);
+                if (idEscala && typeof abrirModalTrocaParaMissa === "function") {
+                    abrirModalTrocaParaMissa(idEscala);
+                } else if (typeof abrirModalTrocaLivre === "function") {
+                    abrirModalTrocaLivre();
+                }
             };
 
             window.confirmarTrocaOuSubstituicao = async function (event) {
@@ -767,40 +677,43 @@
                 `;
             }
 
-            window.renderizarHistoricoTrocas = function () {
+           window.renderizarHistoricoTrocas = function () {
                 mesclarTrocasComBackupLocal();
-                const container = document.getElementById("lista-historico-trocas");
+                const container = document.getElementById("container-historico-trocas") ||
+                                  document.getElementById("lista-historico-trocas");
                 const badgeTotal = document.getElementById("badge-total-trocas");
                 if (!container) return;
 
                 if (badgeTotal) badgeTotal.textContent = `${historicoTrocasDB.length} registro(s)`;
 
                 if (historicoTrocasDB.length === 0) {
-                    container.innerHTML = `<div class="p-3 text-center text-muted small">Nenhuma solicitação registrada.</div>`;
+                    container.innerHTML = "";
                     return;
                 }
 
                 const nomeLog = nomePadronizado(usuarioLogado?.nome);
 
                 container.innerHTML = historicoTrocasDB.map(item => {
+                    const solNome = item.solicitanteNome || item.solicitante || "Solicitante";
+                    const subNome = item.substitutoNome || item.substituto || "Substituto";
                     const ehParaMim = (
                         item.status === "AGUARDANDO_COLEGA" &&
                         (Number(item.substitutoId) === Number(usuarioLogado?.id) ||
-                         nomePadronizado(item.substitutoNome) === nomeLog)
+                         nomePadronizado(subNome) === nomeLog)
                     );
                     const ehMeuPedido = (
                         Number(item.solicitanteId) === Number(usuarioLogado?.id) ||
-                        nomePadronizado(item.solicitanteNome) === nomeLog
+                        nomePadronizado(solNome) === nomeLog
                     );
 
                     let badgeStatus = `<span class="badge bg-danger">Recusada</span>`;
                     if (item.status === "AGUARDANDO_COLEGA") {
                         badgeStatus = pedidoPassouDeUmaHoraSemResposta(item)
                             ? `<span class="badge bg-warning text-dark">Sem resposta (+1h)</span>`
-                            : `<span class="badge bg-warning text-dark">Aguardando ${item.substitutoNome}</span>`;
+                            : `<span class="badge bg-warning text-dark">Aguardando ${subNome}</span>`;
                     } else if (item.status === "CANCELADO_POR_ACEITE") {
                         badgeStatus = `<span class="badge bg-secondary">Cancelada</span>`;
-                    } else if (item.status === "APROVADO") {
+                    } else if (item.status === "APROVADO" || item.statusAprovacao === "APROVADA") {
                         badgeStatus = `<span class="badge bg-success">Concluída</span>`;
                     }
 
@@ -809,25 +722,27 @@
                         : `${formatarDataSegura(item.data1)} (${item.turno1})`;
 
                     return `
-                        <div class="p-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
-                            <div class="small">
-                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                                    <span class="badge bg-wine">${item.tipo}</span>
-                                    <strong>${item.solicitanteNome}</strong>
-                                    <i class="fa-solid fa-arrow-right text-muted"></i>
-                                    <strong class="text-wine">${item.substitutoNome}</strong>
-                                    ${badgeStatus}
+                        <div class="col-12">
+                            <div class="p-3 bg-white rounded-3 border d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <div class="small">
+                                    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                        <span class="badge bg-wine">${item.tipo}</span>
+                                        <strong>${solNome}</strong>
+                                        <i class="fa-solid fa-arrow-right text-muted"></i>
+                                        <strong class="text-wine">${subNome}</strong>
+                                        ${badgeStatus}
+                                    </div>
+                                    <div class="text-secondary">Data: <strong>${datasTexto}</strong></div>
                                 </div>
-                                <div class="text-secondary">Data: <strong>${datasTexto}</strong></div>
-                            </div>
-                            <div class="d-flex gap-2">
-                                ${ehParaMim ? `
-                                    <button type="button" class="btn btn-sm btn-success fw-bold" onclick="responderConviteTrocaColega(${item.id}, true)">Aceitar</button>
-                                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="responderConviteTrocaColega(${item.id}, false)">Recusar</button>
-                                ` : ""}
-                                ${(ehMeuPedido && (item.status === "REPROVADO" || item.status === "AGUARDANDO_COLEGA")) ? `
-                                    <button type="button" class="btn btn-sm btn-outline-wine" onclick="reenviarSolicitacaoParaOutroColega(${item.escalaOrigemId || 'null'}, '${item.data1}', '${item.turno1}')">Outro Colega</button>
-                                ` : ""}
+                                <div class="d-flex gap-2">
+                                    ${ehParaMim ? `
+                                        <button type="button" class="btn btn-sm btn-success fw-bold" onclick="responderConviteTrocaColega(${item.id}, true)">Aceitar</button>
+                                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="responderConviteTrocaColega(${item.id}, false)">Recusar</button>
+                                    ` : ""}
+                                    ${(ehMeuPedido && (item.status === "REPROVADO" || item.status === "AGUARDANDO_COLEGA")) ? `
+                                        <button type="button" class="btn btn-sm btn-outline-wine" onclick="reenviarSolicitacaoParaOutroColega(${item.escalaOrigemId || 'null'}, '${item.data1}', '${item.turno1}')">Outro Colega</button>
+                                    ` : ""}
+                                </div>
                             </div>
                         </div>
                     `;
@@ -896,7 +811,6 @@
             }
 
             window.informarFaltaMissa = function (escalaId) {
-                injetarEstilosConsolidadasUI();
                 garantirModalFaltaUrgenciaNoDOM();
 
                 const esc = (escalasDB || []).find(e => Number(e.id) === Number(escalaId));
@@ -940,13 +854,16 @@
                     document.body.style.removeProperty("overflow");
                     document.body.style.removeProperty("padding-right");
 
-                    try { if (typeof abrirModalTroca === "function") abrirModalTroca(idAlvo); } catch (e) {}
+                    if (idAlvo && typeof abrirModalTrocaParaMissa === "function") {
+                        abrirModalTrocaParaMissa(idAlvo);
+                        return;
+                    }
 
                     const esc = (escalasDB || []).find(e => Number(e.id) === Number(idAlvo));
                     if (esc) {
                         const inputId = document.getElementById("troca-escala-id-origem");
                         const inputData1 = document.getElementById("input-data-1");
-                        const labelPos = document.getElementById("troca-posicao-atual-label");
+                        const labelPos = document.getElementById("label-funcao-origem");
                         if (inputId) inputId.value = esc.id;
                         if (inputData1) inputData1.value = esc.data;
                         if (labelPos) labelPos.textContent = `Posição: ${esc.funcao} (${esc.celebracao})`;
@@ -1045,58 +962,26 @@
                 const viewDash = document.getElementById("view-dashboard");
                 if (!viewDash || !usuarioLogado) return;
 
-                const faltasSalvas = lerStorageJSON(STORAGE_FALTAS_KEY);
                 const minhasPendentes = (escalasDB || []).filter(
                     e => Number(e.coroinhaId) === Number(usuarioLogado.id) && e.status === "PENDENTE"
                 );
 
                 minhasPendentes.forEach(esc => {
-                    const regFalta = faltasSalvas.find(f => Number(f.escalaId) === Number(esc.id) && f.statusFalta === "ABERTA");
-                    const motivoTexto = regFalta?.justificativa || esc.justificativaFalta || "Ausência registrada";
-
-                    const btnTroca = viewDash.querySelector(`button[onclick*="abrirModalTroca(${esc.id})"]`);
-                    const cardEl = btnTroca ? btnTroca.closest(".escala-card") : null;
+                    const cardEl = viewDash.querySelector(`.missa-card[data-escala-id="${esc.id}"]`);
                     if (!cardEl) return;
 
-                    cardEl.classList.remove("card-pendente", "card-confirmado", "card-troca");
-                    cardEl.classList.add("card-falta-abandonada");
+                    // Mantém o card inteiro na cor normal e desativa/acinzenta apenas o botão de falta
+                    cardEl.classList.remove("card-falta-abandonada");
 
-                    const badgeStatus = cardEl.querySelector(".badge-status");
-                    if (badgeStatus) {
-                        badgeStatus.className = "badge-falta-abandonada";
-                        badgeStatus.innerHTML = `Vaga em Aberto`;
-                    }
-
-                    let boxInfo = cardEl.querySelector(".info-falta-abandonada-box");
-                    if (!boxInfo) {
-                        boxInfo = document.createElement("div");
-                        boxInfo.className = "info-falta-abandonada-box p-2 rounded-3 border bg-white small mb-2";
-                        const pMuted = cardEl.querySelector("p.small.text-muted");
-                        if (pMuted) pMuted.replaceWith(boxInfo);
-                        else cardEl.firstElementChild?.appendChild(boxInfo);
-                    }
-                    boxInfo.innerHTML = `
-                        <div class="text-dark fw-semibold">Motivo: "${motivoTexto}"</div>
-                        <div class="text-secondary" style="font-size: 0.72rem;">Aguardando cobertura na Escala Geral.</div>
-                    `;
-
-                    const rodape = btnTroca.parentElement;
-                    if (rodape) {
-                        let btnFalta = rodape.querySelector(".btn-falta-bloqueado-card") ||
-                                       rodape.querySelector(`button[onclick*="informarFaltaMissa(${esc.id})"]`);
-                        if (!btnFalta) {
-                            btnFalta = document.createElement("button");
-                            btnFalta.type = "button";
-                            rodape.insertBefore(btnFalta, btnTroca);
-                        }
-                        btnFalta.className = "btn btn-sm btn-secondary flex-fill btn-falta-bloqueado-card";
+                    const btnFalta = cardEl.querySelector(`button[onclick*="informarFaltaMissa(${esc.id})"], .btn-falta-desativado`);
+                    if (btnFalta) {
+                        btnFalta.className = "btn btn-sm btn-falta-desativado flex-fill";
                         btnFalta.disabled = true;
-                        btnFalta.removeAttribute("onclick");
                         btnFalta.textContent = "Falta Informada";
                     }
                 });
             }
-
+            
             window.assumirVagaPendente = async function (escalaId) {
                 const esc = (escalasDB || []).find(e => Number(e.id) === Number(escalaId));
                 if (!esc || !usuarioLogado) return;
@@ -1373,7 +1258,6 @@
                 }
                 renderizarAlertaVagasAbertasNaEscalaGeral();
                 filtrarBotoesCoberturaNaTabelaEscalaGeral();
-                limparTextosRedundantesDOM();
             };
 
             window.aplicarSessaoUsuarioLogado = function () {
@@ -1402,7 +1286,6 @@
                     _navegarParaOriginal(secao);
                 }
                 aplicarRestricoesVisuaisDePerfil();
-                limparTextosRedundantesDOM();
             };
 
             window.sincronizarDadosComAPI = async function () {
@@ -1423,7 +1306,6 @@
             }, 60000);
 
             window.addEventListener("DOMContentLoaded", () => {
-                injetarEstilosConsolidadasUI();
                 garantirModalFaltaUrgenciaNoDOM();
                 setTimeout(() => {
                     sincronizarEstadoTrocasEFaltasNasListas();
@@ -1433,7 +1315,6 @@
                     window.renderizarEscalaGeral();
                     window.renderizarHistoricoTrocas();
                     window.simplificarTabelaMembrosAba5();
-                    limparTextosRedundantesDOM();
                 }, 400);
             });
         })();

@@ -4,449 +4,6 @@
 
         let modoVisaoA4Mobile = "AJUSTADO"; // "AJUSTADO" | "LEITURA_VERTICAL" | "ZOOM_100"
 
-        function aplicarCorrecaoCompletaMobile() {
-            document.getElementById("estilos-mobile-pastoral")?.remove();
-            document.getElementById("estilos-mobile-seguro")?.remove();
-
-            const style = document.createElement("style");
-            style.id = "estilos-mobile-seguro";
-            style.innerHTML = `
-                /* ==================================================================
-                   1. CORREÇÃO DA FOLHA A4 EM QUALQUER TELA MENOR QUE 1120px
-                   Remove o 'justify-content: center' que jogava o lado esquerdo para fora!
-                   ================================================================== */
-                @media (max-width: 1120px) {
-                    .a4-preview-wrapper {
-                        display: block !important;
-                        text-align: left !important;
-                        padding: 0.5rem !important;
-                        overflow-x: auto !important;
-                        overflow-y: hidden !important;
-                        -webkit-overflow-scrolling: touch;
-                        position: relative !important;
-                    }
-                    #folha-a4-oficial {
-                        margin: 0 !important;
-                        transform-origin: top left !important;
-                    }
-                }
-
-                /* Modo Leitura Vertical Mobile para a Escala Resumida A4 (1 Coluna legível) */
-                #folha-a4-oficial.a4-modo-leitura-mobile {
-                    width: 100% !important;
-                    min-width: 100% !important;
-                    max-width: 100% !important;
-                    transform: none !important;
-                    padding: 10px !important;
-                    font-size: 11px !important;
-                }
-                #folha-a4-oficial.a4-modo-leitura-mobile .a4-grid-principal,
-                #folha-a4-oficial.a4-modo-leitura-mobile .a4-semana-subgrid,
-                #folha-a4-oficial.a4-modo-leitura-mobile .a4-fds-macro-grid,
-                #folha-a4-oficial.a4-modo-leitura-mobile .a4-fds-grid-duplo {
-                    display: flex !important;
-                    flex-direction: column !important;
-                    gap: 8px !important;
-                    width: 100% !important;
-                }
-                #folha-a4-oficial.a4-modo-leitura-mobile .a4-bloco-titulo {
-                    font-size: 10px !important;
-                    padding: 4px 6px !important;
-                }
-                #folha-a4-oficial.a4-modo-leitura-mobile .a4-bloco-subtitulo {
-                    font-size: 9.5px !important;
-                    padding: 3px 6px !important;
-                }
-                #folha-a4-oficial.a4-modo-leitura-mobile .a4-tabela-posicoes td {
-                    font-size: 10.5px !important;
-                    padding: 3px 6px !important;
-                }
-                #folha-a4-oficial.a4-modo-leitura-mobile .a4-aniversariantes-grid {
-                    grid-template-columns: repeat(2, 1fr) !important;
-                    font-size: 9.5px !important;
-                }
-
-                /* ==================================================================
-                   2. REGRAS GERAIS PARA TELAS MOBILE (< 768px)
-                   ================================================================== */
-                @media (max-width: 767.98px) {
-                    html, body {
-                        max-width: 100vw !important;
-                        overflow-x: hidden !important;
-                    }
-                    body {
-                        padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
-                    }
-
-                    input.form-control, select.form-select, textarea.form-control {
-                        font-size: 16px !important;
-                    }
-
-                    /* Corrige TODOS os selos (.badge) em modais e páginas (Imagens 2 e 3) */
-                    body .badge {
-                        white-space: normal !important;
-                        word-break: break-word !important;
-                        max-width: 100% !important;
-                        line-height: 1.35 !important;
-                        text-align: center !important;
-                    }
-
-                    /* ==============================================================
-                       3. CORREÇÃO DOS MODAIS (Trocas, Presença, Histórico, Preview)
-                       ============================================================== */
-                    .modal-dialog {
-                        margin: 0.5rem !important;
-                        max-width: calc(100vw - 1rem) !important;
-                    }
-                    .modal-body {
-                        padding: 1rem !important;
-                    }
-                    .session-box,
-                    .session-box-2 {
-                        padding: 0.85rem !important;
-                    }
-                    /* Cabeçalho da SESSÃO 1 e SESSÃO 2 dentro do Modal de Trocas (Imagens 2 e 3) */
-                    .session-box > .d-flex,
-                    .session-box-2 > .d-flex {
-                        flex-direction: column !important;
-                        align-items: stretch !important;
-                        gap: 0.4rem !important;
-                    }
-                    .session-box > .d-flex > .badge,
-                    .session-box-2 > .d-flex > .badge {
-                        display: block !important;
-                        width: 100% !important;
-                        padding: 0.5rem 0.65rem !important;
-                        font-size: 0.75rem !important;
-                        border-radius: 10px !important;
-                        text-align: left !important;
-                    }
-                    /* Botões de Horário (Manhã, Tarde, Noite) dentro do Modal de Trocas */
-                    .session-box .d-flex.flex-wrap.gap-2,
-                    .session-box-2 .d-flex.flex-wrap.gap-2 {
-                        display: grid !important;
-                        grid-template-columns: 1fr !important;
-                        gap: 0.4rem !important;
-                    }
-                    .session-box .form-check-inline,
-                    .session-box-2 .form-check-inline {
-                        margin: 0 !important;
-                        width: 100% !important;
-                    }
-
-                    /* Modal de Histórico do Usuário */
-                    #modalHistoricoUsuario .modal-header .d-flex {
-                        flex-wrap: wrap !important;
-                    }
-                    #hist-user-kpis {
-                        width: 100% !important;
-                        display: grid !important;
-                        grid-template-columns: 1fr 1fr !important;
-                        gap: 0.4rem !important;
-                    }
-                    #select-mes-historico-usuario {
-                        width: 100% !important;
-                    }
-
-                    /* ==============================================================
-                       4. TELA DE LOGIN & NAVBAR
-                       ============================================================== */
-                    .login-wrapper {
-                        padding: 1rem 0.75rem !important;
-                    }
-                    .login-card .p-4 {
-                        padding: 1.25rem !important;
-                    }
-                    #view-login .mb-3.p-2.rounded-3.bg-light.border.d-flex {
-                        flex-direction: column !important;
-                        align-items: stretch !important;
-                        gap: 0.45rem !important;
-                        padding: 0.75rem !important;
-                    }
-                    #quick-user-select {
-                        width: 100% !important;
-                        background-color: #FFFFFF !important;
-                        border: 1px solid var(--border-warm) !important;
-                        border-radius: 8px !important;
-                        padding: 0.45rem 2rem 0.45rem 0.75rem !important;
-                        font-size: 0.95rem !important;
-                    }
-
-                    .app-navbar .container {
-                        padding: 0.4rem 0.65rem !important;
-                    }
-                    .app-navbar .font-liturgical {
-                        font-size: 0.8rem !important;
-                    }
-                    .app-navbar small.text-warning {
-                        font-size: 0.65rem !important;
-                        display: block;
-                        max-width: 140px;
-                        white-space: nowrap;
-                        overflow: hidden;
-                        text-overflow: ellipsis;
-                    }
-                    #header-user-name {
-                        max-width: 85px;
-                        white-space: nowrap;
-                        overflow: hidden;
-                        text-overflow: ellipsis;
-                        font-size: 0.75rem !important;
-                    }
-                    .mobile-bottom-nav {
-                        padding: 0.35rem 0.2rem calc(0.35rem + env(safe-area-inset-bottom, 0px)) !important;
-                        background: rgba(255, 255, 255, 0.98) !important;
-                    }
-                    .mobile-nav-item {
-                        padding: 0.3rem 0.15rem !important;
-                        font-size: 0.68rem !important;
-                        flex: 1 1 0;
-                        min-width: 0;
-                    }
-
-                    /* ==============================================================
-                       5. DASHBOARD, CERIMONIÁRIO, FORMULÁRIO E ADMIN
-                       ============================================================== */
-                    #view-dashboard > .d-flex.flex-wrap > .d-flex.flex-wrap.gap-2 {
-                        width: 100% !important;
-                        display: grid !important;
-                        grid-template-columns: 1fr 1fr;
-                        gap: 0.5rem !important;
-                    }
-                    .quick-notice-strip {
-                        flex-direction: column !important;
-                        align-items: stretch !important;
-                        gap: 0.75rem !important;
-                        padding: 0.95rem !important;
-                    }
-                    .quick-notice-strip > button.btn {
-                        width: 100% !important;
-                        padding: 0.55rem !important;
-                    }
-
-                    #view-dashboard .row.g-3.mb-4 > .col-4 {
-                        padding-left: 0.25rem !important;
-                        padding-right: 0.25rem !important;
-                    }
-                    .kpi-card {
-                        padding: 0.65rem 0.35rem !important;
-                        text-align: center !important;
-                        justify-content: center !important;
-                    }
-                    .kpi-card > div:first-child {
-                        width: 100% !important;
-                    }
-                    .kpi-card span.text-muted.small {
-                        font-size: 0.64rem !important;
-                        line-height: 1.15 !important;
-                        white-space: normal !important;
-                        display: block !important;
-                        min-height: 24px;
-                    }
-                    .kpi-card .h3 {
-                        font-size: 1.35rem !important;
-                    }
-
-                    #view-dashboard > .d-flex.flex-wrap.align-items-center.justify-content-between.gap-2.mb-3 {
-                        flex-direction: column !important;
-                        align-items: stretch !important;
-                        gap: 0.6rem !important;
-                    }
-                    #view-dashboard .btn-group[role="group"] {
-                        width: 100% !important;
-                        display: flex !important;
-                    }
-                    #view-dashboard .btn-group[role="group"] > .btn {
-                        flex: 1 1 auto !important;
-                        font-size: 0.73rem !important;
-                        padding: 0.45rem 0.25rem !important;
-                    }
-
-                    #view-admin h2.h3,
-                    #view-cerimoniario h2.h3,
-                    #view-escala-geral h2.h3 {
-                        font-size: 1.22rem !important;
-                        line-height: 1.25 !important;
-                    }
-                    #view-admin > .d-flex > .d-flex.flex-wrap.gap-2,
-                    #view-escala-geral > .d-flex > .d-flex.flex-wrap.gap-2 {
-                        width: 100% !important;
-                        display: flex !important;
-                        flex-direction: column !important;
-                        gap: 0.5rem !important;
-                    }
-                    #view-admin > .d-flex > .d-flex.flex-wrap.gap-2 .btn,
-                    #view-admin > .d-flex > .d-flex.flex-wrap.gap-2 .dropdown,
-                    #view-escala-geral > .d-flex > .d-flex.flex-wrap.gap-2 .btn {
-                        width: 100% !important;
-                    }
-
-                    /* Cabeçalho do Construtor de Forms (Aba 6) sem travar a tela no mobile */
-                    #admin-pane-construtor-forms .card-header.sticky-top {
-                        position: static !important;
-                    }
-                    #admin-pane-construtor-forms .card-header .d-flex.flex-wrap.gap-2,
-                    #card-gerador-inteligente-ia .card-header .d-flex {
-                        width: 100% !important;
-                    }
-                    #admin-pane-construtor-forms .card-header .btn,
-                    #card-gerador-inteligente-ia .card-header .btn {
-                        width: 100% !important;
-                    }
-
-                    /* Cartões de Faltas e Trocas no Admin */
-                    #admin-pane-faltas-trocas .card-body > .d-flex.align-items-center.justify-content-between {
-                        flex-direction: column !important;
-                        align-items: flex-start !important;
-                        gap: 0.45rem !important;
-                    }
-                    #admin-pane-faltas-trocas .card-header .btn-group {
-                        width: 100% !important;
-                        display: flex !important;
-                        flex-wrap: wrap !important;
-                    }
-                    #admin-pane-faltas-trocas .card-header .btn-group > .btn {
-                        flex: 1 1 auto !important;
-                        font-size: 0.72rem !important;
-                        padding: 0.4rem 0.25rem !important;
-                    }
-
-                    /* ==============================================================
-                       6. TABELAS EM FORMATO DE CARTÕES VERTICAIS NO MOBILE
-                       ============================================================== */
-                    .table-escala thead,
-                    #view-cerimoniario .table thead,
-                    #admin-pane-overview .table thead,
-                    #admin-pane-faltas-trocas .table thead,
-                    #admin-pane-disponibilidades .table thead,
-                    #admin-pane-gestao .table thead,
-                    #modalHistoricoUsuario .table thead {
-                        display: none !important;
-                    }
-
-                    .table-escala tbody tr,
-                    #tbody-chamada-cerimoniario tr,
-                    #tbody-overview-equilibrio tr,
-                    #tbody-relatorio-ocorrencias tr,
-                    #tbody-admin-disponibilidades tr,
-                    #tbody-admin-membros tr,
-                    #tbody-historico-mensal-usuario tr {
-                        display: block !important;
-                        background: #FFFFFF !important;
-                        border: 1px solid var(--border-warm) !important;
-                        border-left: 5px solid var(--liturgical-wine) !important;
-                        border-radius: 14px !important;
-                        margin: 0.75rem 0.4rem !important;
-                        padding: 0.75rem 0.9rem !important;
-                        box-shadow: 0 3px 10px rgba(90, 18, 25, 0.06) !important;
-                    }
-
-                    .table-escala tbody td,
-                    #tbody-chamada-cerimoniario td,
-                    #tbody-overview-equilibrio td,
-                    #tbody-relatorio-ocorrencias td,
-                    #tbody-admin-disponibilidades td,
-                    #tbody-admin-membros td,
-                    #tbody-historico-mensal-usuario td {
-                        display: block !important;
-                        width: 100% !important;
-                        text-align: left !important;
-                        padding: 0.45rem 0 !important;
-                        border-bottom: 1px dashed #EADFD5 !important;
-                        font-size: 0.86rem !important;
-                    }
-
-                    .table-escala tbody td:last-child,
-                    #tbody-chamada-cerimoniario td:last-child,
-                    #tbody-overview-equilibrio td:last-child,
-                    #tbody-relatorio-ocorrencias td:last-child,
-                    #tbody-admin-disponibilidades td:last-child,
-                    #tbody-admin-membros td:last-child,
-                    #tbody-historico-mensal-usuario td:last-child {
-                        border-bottom: none !important;
-                    }
-
-                    .table-escala tbody td::before,
-                    #tbody-chamada-cerimoniario td::before,
-                    #tbody-overview-equilibrio td::before,
-                    #tbody-relatorio-ocorrencias td::before,
-                    #tbody-admin-disponibilidades td::before,
-                    #tbody-admin-membros td::before,
-                    #tbody-historico-mensal-usuario td::before {
-                        display: block !important;
-                        font-size: 0.68rem !important;
-                        font-weight: 700 !important;
-                        text-transform: uppercase !important;
-                        color: var(--liturgical-wine) !important;
-                        margin-bottom: 0.2rem !important;
-                    }
-
-                    #tbody-escala-geral td:nth-child(1)::before { content: "📅 Data & Celebração"; }
-                    #tbody-escala-geral td:nth-child(2)::before { content: "🕒 Horário / Turno"; }
-                    #tbody-escala-geral td:nth-child(3)::before { content: "✝️ Posição no Altar"; }
-                    #tbody-escala-geral td:nth-child(4)::before { content: "👤 Coroinha Escalado"; }
-                    #tbody-escala-geral td:nth-child(5)::before { content: "📌 Status da Posição"; }
-                    #tbody-escala-geral td:nth-child(6) .btn { width: 100% !important; margin-top: 4px; }
-
-                    #tbody-chamada-cerimoniario td:nth-child(1)::before { content: "✝️ Posição no Altar"; }
-                    #tbody-chamada-cerimoniario td:nth-child(2)::before { content: "👤 Coroinha Escalado"; }
-                    #tbody-chamada-cerimoniario td:nth-child(3)::before { content: "✅ Confirmação de Presença"; }
-                    #tbody-chamada-cerimoniario td:nth-child(3) .btn-group { width: 100% !important; display: flex !important; }
-                    #tbody-chamada-cerimoniario td:nth-child(3) .btn-group .btn { flex: 1 1 50% !important; }
-                    #tbody-chamada-cerimoniario td:nth-child(4)::before { content: "💬 Observação Individual"; }
-
-                    #tbody-overview-equilibrio td:nth-child(1)::before { content: "👤 Membro da Pastoral"; }
-                    #tbody-overview-equilibrio td:nth-child(2)::before { content: "🏷️ Papel Interno"; }
-                    #tbody-overview-equilibrio td:nth-child(3),
-                    #tbody-overview-equilibrio td:nth-child(4),
-                    #tbody-overview-equilibrio td:nth-child(5) {
-                        display: inline-block !important;
-                        width: 32% !important;
-                        text-align: center !important;
-                        background: #FAF7F2;
-                        border: 1px solid #E9E0D6 !important;
-                        border-radius: 8px;
-                        padding: 0.3rem 0.2rem !important;
-                        margin-top: 4px;
-                    }
-                    #tbody-overview-equilibrio td:nth-child(3)::before { content: "Manhã"; }
-                    #tbody-overview-equilibrio td:nth-child(4)::before { content: "Tarde"; }
-                    #tbody-overview-equilibrio td:nth-child(5)::before { content: "Noite"; }
-                    #tbody-overview-equilibrio td:nth-child(6)::before { content: "📊 Total Escalado no Mês"; }
-                    #tbody-overview-equilibrio td:nth-child(7)::before { content: "⚖️ Equilíbrio de Carga"; }
-                    #tbody-overview-equilibrio td:nth-child(8)::before { content: "📋 Formulário de Disponibilidade"; }
-
-                    #tbody-relatorio-ocorrencias td:nth-child(1)::before { content: "📌 Tipo de Ocorrência"; }
-                    #tbody-relatorio-ocorrencias td:nth-child(2)::before { content: "👤 Coroinha Solicitante / Ausente"; }
-                    #tbody-relatorio-ocorrencias td:nth-child(3)::before { content: "📅 Data & Turno da Missa"; }
-                    #tbody-relatorio-ocorrencias td:nth-child(4)::before { content: "⛪ Celebração & Posição"; }
-                    #tbody-relatorio-ocorrencias td:nth-child(5)::before { content: "🔄 Substituto / Permuta"; }
-                    #tbody-relatorio-ocorrencias td:nth-child(6)::before { content: "💬 Justificativa / Detalhe"; }
-
-                    #tbody-admin-disponibilidades td:nth-child(1)::before { content: "👤 Coroinha & Data de Envio"; }
-                    #tbody-admin-disponibilidades td:nth-child(2)::before { content: "☀️ Domingos Disponíveis"; }
-                    #tbody-admin-disponibilidades td:nth-child(3)::before { content: "🌙 Sábados & Quintas-feiras"; }
-                    #tbody-admin-disponibilidades td:nth-child(4)::before { content: "⭐ Missas Especiais"; }
-                    #tbody-admin-disponibilidades td:nth-child(5)::before { content: "💬 Observação / Respostas Extras"; }
-
-                    #tbody-admin-membros td:nth-child(1)::before { content: "👤 Nome do Membro"; }
-                    #tbody-admin-membros td:nth-child(2)::before { content: "✉️ E-mail de Acesso"; }
-                    #tbody-admin-membros td:nth-child(3)::before { content: "⚙️ Papel Interno (Sistema)"; }
-                    #tbody-admin-membros td:nth-child(3) select { width: 100% !important; }
-                    #tbody-admin-membros td:nth-child(4)::before { content: "📅 Ficha Individual"; }
-                    #tbody-admin-membros td:nth-child(4) .btn { width: 100% !important; padding: 0.4rem !important; }
-
-                    #tbody-historico-mensal-usuario td:nth-child(1)::before { content: "📅 Data & Dia"; }
-                    #tbody-historico-mensal-usuario td:nth-child(2)::before { content: "🕒 Horário / Turno"; }
-                    #tbody-historico-mensal-usuario td:nth-child(3)::before { content: "⛪ Celebração / Santa Missa"; }
-                    #tbody-historico-mensal-usuario td:nth-child(4)::before { content: "✝️ Função no Altar"; }
-                    #tbody-historico-mensal-usuario td:nth-child(5)::before { content: "📌 Participação"; }
-                    #tbody-historico-mensal-usuario td:nth-child(6)::before { content: "ℹ️ Status & Observações"; }
-                }
-            `;
-            document.head.appendChild(style);
-        }
-
         /**
          * Controla a exibição da Folha Resumida A4 no Celular/Tablet sem cortar o lado esquerdo!
          * Oferece 3 modos:
@@ -564,7 +121,6 @@
         };
 
         window.addEventListener("DOMContentLoaded", () => {
-            aplicarCorrecaoCompletaMobile();
             setTimeout(ajustarZoomFolhaA4Seguro, 250);
         });
 
@@ -584,29 +140,19 @@
             if (inputSenhaLogin) {
                 inputSenhaLogin.value = "";
                 inputSenhaLogin.removeAttribute("value");
-                inputSenhaLogin.placeholder = "Digite sua senha fornecida pela Coordenação";
+                inputSenhaLogin.placeholder = "Digite sua senha de acesso";
             }
 
             const inputEmailLogin = document.getElementById("login-email");
             if (inputEmailLogin) {
-                inputEmailLogin.placeholder = "seu.email.pessoal@gmail.com";
+                inputEmailLogin.placeholder = "seu.nome@gmail.com";
             }
 
             const labelEmailLogin = document.querySelector('label[for="login-email"]');
             if (labelEmailLogin) {
-                labelEmailLogin.innerHTML = `<i class="fa-regular fa-envelope me-1 text-wine"></i> E-mail Pessoal de Acesso`;
+                labelEmailLogin.textContent = "E-mail Pessoal";
             }
 
-            // Atualiza aviso do link "Esqueceu?" para orientar a procurar o Admin
-            const linkEsqueceu = document.querySelector('#form-login span[onclick*="Orientação de Senha"]');
-            if (linkEsqueceu) {
-                linkEsqueceu.setAttribute(
-                    "onclick",
-                    "mostrarToast('Recuperação de Senha', 'Solicite sua senha de acesso diretamente à Coordenação / Administração da Pastoral.', 'info')"
-                );
-            }
-
-            // Atualiza também o campo de e-mail do formulário de Disponibilidade para E-mail Pessoal
             const inputDispEmail = document.getElementById("disp-email");
             if (inputDispEmail) {
                 inputDispEmail.placeholder = "seu.email.pessoal@gmail.com";
@@ -708,10 +254,10 @@
                     <div class="card-header bg-white border-bottom p-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
                         <div>
                             <span class="badge bg-dark text-warning fw-bold mb-1">
-                                <i class="fa-solid fa-user-lock me-1"></i> CONTROLE DE ACESSOS • EXCLUSIVO ADMIN
+                                <i class="fa-solid fa-user-lock me-1"></i> Controle de Acesso
                             </span>
                             <h5 class="h6 fw-bold mb-0 text-dark">
-                                Gerenciamento de Usuários, E-mails Pessoais e Senhas de Acesso
+                                Usuários, E-mails e Senhas
                             </h5>
                             <small class="text-muted">
                                 Visualize e altere a qualquer momento o nome de usuário, o e-mail pessoal e a senha fornecida a cada membro da pastoral.
@@ -879,18 +425,17 @@
         );
         ganchosRenderAdmin.depois.push(() => carregarTabelaCredenciaisAdmin());
 
-        window.addEventListener("DOMContentLoaded", () => {
+       window.addEventListener("DOMContentLoaded", () => {
             configurarTelaLoginSegura();
             injetarAbaControleSenhasAdmin();
             aprimorarFormularioInclusaoMembroAdmin();
             setTimeout(() => {
-                atualizarSelectLoginComMembrosReais();
                 configurarTelaLoginSegura();
             }, 350);
         });
 
         // ============================================================================
-        // CORREÇÃO MOBILE DA ABA 7 (USUÁRIOS E SENHAS) + REMOÇÃO DE "ESQUECEU SENHA?"
+        // REMOÇÃO DE "ESQUECEU SENHA?" NA TELA DE LOGIN
         // ============================================================================
 
         function aplicarAjustesFinaisLoginECredenciais() {
@@ -901,116 +446,6 @@
                     sp.remove();
                 }
             });
-
-            // 2. Injeta o CSS que transforma a tabela da Aba 7 em Cartões Verticais no Mobile
-            if (document.getElementById("estilo-fix-credenciais-mobile")) return;
-
-            const style = document.createElement("style");
-            style.id = "estilo-fix-credenciais-mobile";
-            style.innerHTML = `
-                /* Garante que o link "Esqueceu?" nunca apareça na tela de login */
-                #form-login span[onclick*="Senha"] {
-                    display: none !important;
-                }
-
-                @media (max-width: 767.98px) {
-                    /* Cabeçalho da Aba 7 (Busca + Botão Gerar Senhas) empilhados com 100% de largura */
-                    #admin-pane-credenciais .card-header .d-flex.flex-wrap.gap-2 {
-                        width: 100% !important;
-                        flex-direction: column !important;
-                        align-items: stretch !important;
-                    }
-                    #admin-pane-credenciais #filtro-busca-credenciais,
-                    #admin-pane-credenciais .card-header .btn {
-                        width: 100% !important;
-                    }
-
-                    /* Oculta o cabeçalho horizontal da tabela de senhas no celular */
-                    #tabela-controle-credenciais thead {
-                        display: none !important;
-                    }
-
-                    /* Transforma cada linha de usuário em um Card Vertical espaçoso */
-                    #tbody-admin-credenciais tr {
-                        display: block !important;
-                        background: #FFFFFF !important;
-                        border: 1px solid var(--border-warm) !important;
-                        border-left: 5px solid var(--liturgical-wine) !important;
-                        border-radius: 14px !important;
-                        margin: 0.75rem 0.5rem !important;
-                        padding: 0.85rem 0.95rem !important;
-                        box-shadow: 0 3px 10px rgba(90, 18, 25, 0.06) !important;
-                    }
-
-                    /* Cada campo ocupa 100% da largura do cartão */
-                    #tbody-admin-credenciais td {
-                        display: block !important;
-                        width: 100% !important;
-                        padding: 0.45rem 0 !important;
-                        border-bottom: 1px dashed #EADFD5 !important;
-                        text-align: left !important;
-                    }
-
-                    #tbody-admin-credenciais td:last-child {
-                        border-bottom: none !important;
-                        padding-top: 0.65rem !important;
-                        padding-bottom: 0.1rem !important;
-                    }
-
-                    /* Exibe o título de cada campo acima do input usando o atributo data-label */
-                    #tbody-admin-credenciais td::before {
-                        content: attr(data-label);
-                        display: block !important;
-                        font-size: 0.7rem !important;
-                        font-weight: 700 !important;
-                        text-transform: uppercase !important;
-                        color: var(--liturgical-wine) !important;
-                        margin-bottom: 0.25rem !important;
-                    }
-
-                    /* Inputs de Nome, E-mail e Papel com 100% da largura */
-                    #tbody-admin-credenciais input.form-control,
-                    #tbody-admin-credenciais select.form-select {
-                        width: 100% !important;
-                        font-size: 15px !important;
-                        min-height: 40px !important;
-                    }
-
-                    /* Campo de Senha + Botão de Dado (Sortear) alinhados lado a lado sem quebrar */
-                    #tbody-admin-credenciais .input-group {
-                        display: flex !important;
-                        flex-wrap: nowrap !important;
-                        width: 100% !important;
-                    }
-                    #tbody-admin-credenciais .input-group input.form-control {
-                        flex: 1 1 auto !important;
-                        width: 1% !important;
-                    }
-                    #tbody-admin-credenciais .input-group .btn {
-                        width: 46px !important;
-                        flex: 0 0 46px !important;
-                        display: flex !important;
-                        align-items: center !important;
-                        justify-content: center !important;
-                    }
-
-                    /* Botões de Ação (WhatsApp + Salvar) largos e sem cortar na direita */
-                    #tbody-admin-credenciais td:last-child > .d-flex {
-                        display: grid !important;
-                        grid-template-columns: 50px 1fr !important;
-                        gap: 0.5rem !important;
-                        width: 100% !important;
-                    }
-                    #tbody-admin-credenciais td:last-child .btn {
-                        width: 100% !important;
-                        min-height: 40px !important;
-                        display: flex !important;
-                        align-items: center !important;
-                        justify-content: center !important;
-                    }
-                }
-            `;
-            document.head.appendChild(style);
         }
 
         window.addEventListener("DOMContentLoaded", () => {
@@ -1080,23 +515,6 @@
             cardHeader.insertAdjacentHTML("afterend", formCadastroHTML);
         }
 
-        // Atualiza a função de salvar o Forms na Aba 6 para gravar também o Horário Limite
-        const _salvarFormsBaseHorario = salvarEPublicarConfiguracaoFormsAdmin;
-        salvarEPublicarConfiguracaoFormsAdmin = async function () {
-            const horarioInput = document.getElementById("cfg-form-horario-limite")?.value || "23:59";
-            configFormularioAtivo.horarioLimite = horarioInput.trim();
-            await _salvarFormsBaseHorario();
-            configFormularioAtivo.horarioLimite = horarioInput.trim();
-            localStorage.setItem("saojudas_config_forms", JSON.stringify(configFormularioAtivo));
-            try {
-                await apiFetch("/disponibilidade/config", {
-                    method: "POST",
-                    body: JSON.stringify(configFormularioAtivo)
-                });
-            } catch (e) {}
-            atualizarInterfaceFormularioDisponibilidade();
-        };
-
         // Atualiza a exibição do Prazo + Horário Limite na página oficial do Formulário (#view-disponibilidade)
         const _atualizarInterfaceDispHorario = atualizarInterfaceFormularioDisponibilidade;
         atualizarInterfaceFormularioDisponibilidade = function () {
@@ -1136,22 +554,6 @@
             }
         };
 
-        // Atualiza os rótulos Mobile para a tabela de 3 colunas da Aba 5
-        function ajustarCSSMobileTabelaAba5() {
-            if (document.getElementById("estilo-fix-aba5-3colunas")) return;
-            const style = document.createElement("style");
-            style.id = "estilo-fix-aba5-3colunas";
-            style.innerHTML = `
-                @media (max-width: 767.98px) {
-                    #tbody-admin-membros td:nth-child(1)::before { content: "👤 Nome do Membro" !important; }
-                    #tbody-admin-membros td:nth-child(2)::before { content: "🏷️ Papel Interno (Fixo)" !important; }
-                    #tbody-admin-membros td:nth-child(3)::before { content: "📅 Ficha Individual" !important; }
-                    #tbody-admin-membros td:nth-child(3) .btn { width: 100% !important; padding: 0.45rem !important; }
-                }
-            `;
-            document.head.appendChild(style);
-        }
-
         // Conecta as atualizações ao ciclo de renderização do Painel Admin
         ganchosRenderAdmin.depois.push(() => {
             simplificarTabelaMembrosAba5();
@@ -1160,7 +562,6 @@
         });
 
         window.addEventListener("DOMContentLoaded", () => {
-            ajustarCSSMobileTabelaAba5();
             setTimeout(() => {
                 simplificarTabelaMembrosAba5();
                 transferirCadastroParaAbaUsuariosESenhas();

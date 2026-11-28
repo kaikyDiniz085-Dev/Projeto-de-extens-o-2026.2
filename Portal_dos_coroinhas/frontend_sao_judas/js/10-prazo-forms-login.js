@@ -178,55 +178,19 @@
                 );
 
                 if (jaEnviou) {
-                    badge.className = "badge bg-success text-white";
-                    badge.innerHTML = `<i class="fa-solid fa-check me-1"></i>Enviado`;
+                    badge.className = "dash-status-pill is-sent";
+                    badge.textContent = "Enviado";
                 } else if (formularioEstaExpirado(configFormularioAtivo)) {
-                    badge.className = "badge bg-danger text-white";
+                    badge.className = "dash-status-pill is-closed";
                     badge.textContent = "Encerrado";
                 } else {
-                    badge.className = "badge bg-warning text-dark";
+                    badge.className = "dash-status-pill is-open";
                     badge.textContent = `Até ${configFormularioAtivo?.prazoLimite || "28/10"}`;
                 }
             };
             atualizarBadgeDisponibilidadeDashboard = window.atualizarBadgeDisponibilidadeDashboard;
 
-            // 5. Intercepta publicação do Forms e envio do Coroinha para garantir persistência e bloqueio
-            const _salvarFormsAnt = window.salvarEPublicarConfiguracaoFormsAdmin;
-            window.salvarEPublicarConfiguracaoFormsAdmin = async function () {
-                const inputDt = document.getElementById("cfg-form-datetime-limite");
-                const inputMsg = document.getElementById("cfg-form-msg-bloqueio");
-
-                const prazoISO = inputDt?.value ? inputDt.value.slice(0, 16) : obterDatetimeLocalPadrao(configFormularioAtivo);
-                const msgBloqueio = (inputMsg?.value || "").trim() || MSG_BLOQUEIO_PADRAO;
-                const dataFormatada = formatarDataSomenteBR(prazoISO);
-                const horaFormatada = prazoISO.split("T")[1]?.slice(0, 5) || "23:59";
-
-                const hiddenPrazo = document.getElementById("cfg-form-prazo");
-                const hiddenHora = document.getElementById("cfg-form-horario-limite");
-                if (hiddenPrazo) hiddenPrazo.value = dataFormatada;
-                if (hiddenHora) hiddenHora.value = horaFormatada;
-
-                if (typeof _salvarFormsAnt === "function") {
-                    await _salvarFormsAnt();
-                }
-
-                configFormularioAtivo.prazoLimiteISO = prazoISO;
-                configFormularioAtivo.prazoLimite = dataFormatada;
-                configFormularioAtivo.horarioLimite = horaFormatada;
-                configFormularioAtivo.mensagemBloqueio = msgBloqueio;
-
-                localStorage.setItem("saojudas_config_forms", JSON.stringify(configFormularioAtivo));
-                try {
-                    await apiFetch("/disponibilidade/config", {
-                        method: "POST",
-                        body: JSON.stringify(configFormularioAtivo)
-                    });
-                } catch (e) {}
-
-                verificarEAplicarBloqueioPorPrazo();
-                window.atualizarPreviewStatusPrazoAdmin();
-            };
-            salvarEPublicarConfiguracaoFormsAdmin = window.salvarEPublicarConfiguracaoFormsAdmin;
+           
 
             const _salvarDispAnt = window.salvarDisponibilidadeNovembro;
             window.salvarDisponibilidadeNovembro = async function (event) {
@@ -299,7 +263,7 @@
 
                 if (selectLogin && visiveis.length > 0) {
                     selectLogin.innerHTML =
-                        `<option value="" disabled selected>Selecione seu usuário (${visiveis.length})...</option>` +
+                        `<option value="" disabled selected>Selecione seu usuário...</option>` +
                         visiveis.map(m => `<option value="${m.id}">${m.nome}</option>`).join("");
                 }
             }
