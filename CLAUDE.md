@@ -1,5 +1,8 @@
 # Diretrizes Permanentes — Portal dos Coroinhas
 
+## Idioma e Comunicação
+- Responda, faça perguntas, escreva planos, relatórios e comentários de código **exclusivamente em Português (Brasil)**. Nunca utilize inglês na comunicação com o usuário.
+
 ## 1. Arquitetura e Stack
 - Sistema web de escalas, disponibilidade, presenças e trocas de turnos para ~150 usuários.
 - Backend: Python com **Flask** (substituindo o antigo FastAPI).
