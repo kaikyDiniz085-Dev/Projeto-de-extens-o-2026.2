@@ -5817,4 +5817,36 @@ details.forms-manual-accordion summary::-webkit-details-marker {
         font-size: 0.78rem;
     }
 }
+/* ==========================================================================
+   MODAL: POLÍTICA DE PRIVACIDADE (pós-login)
+   Acrescentar ao final de css/styles.css
+   ========================================================================== */
 
+.privacy-modal-content {
+    border-radius: var(--radius-card);
+    border: 1px solid var(--border-warm);
+    overflow: hidden;
+}
+
+.privacy-modal-header {
+    background: var(--liturgical-wine);
+    color: #fff;
+    border-bottom: 3px solid var(--liturgical-gold);
+}
+
+.privacy-modal-header .modal-title {
+    color: #fff;
+}
+
+.privacy-modal-body {
+    background: var(--bg-cream);
+}
+
+.privacy-modal-body h6 {
+    font-size: 0.85rem;
+}
+
+.privacy-modal-footer {
+    background: var(--surface-white);
+    border-top: 1px solid var(--border-warm);
+}
