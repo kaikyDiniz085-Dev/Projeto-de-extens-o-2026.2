@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#1E3A8A">
+    <title>Portal do Coroinha | Protótipo</title>
+
+    <!-- Fonte -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS (Play CDN: adequado para protótipo; na Fase 2 o CSS será compilado) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        // Azul-marinho institucional
+                        primaria: {
+                            50: "#EFF6FF", 100: "#DBEAFE", 200: "#BFDBFE", 300: "#93C5FD", 400: "#60A5FA",
+                            500: "#3B82F6", 600: "#2563EB", 700: "#1D4ED8", 800: "#1E40AF", 900: "#1E3A8A",
+                            950: "#172554", DEFAULT: "#1E3A8A"
+                        },
+                        // Âmbar discreto: só detalhes e selos litúrgicos
+                        ambar: {
+                            50: "#FFFBEB", 100: "#FEF3C7", 200: "#FDE68A", 300: "#FCD34D", 400: "#FBBF24",
+                            500: "#F59E0B", 600: "#D97706", 700: "#B45309", 800: "#92400E", 900: "#78350F",
+                            DEFAULT: "#B45309"
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "sans-serif"]
+                    }
+                }
+            }
+        };
+    </script>
+
+    <!-- Componentes reutilizáveis (classes curtas montadas com utilitários do Tailwind) -->
+    <style type="text/tailwindcss">
+        @layer base {
+            html { -webkit-text-size-adjust: 100%; }
+            body { @apply bg-slate-50 font-sans text-slate-800 antialiased; }
+            [data-lucide] { @apply inline-block shrink-0; }
+        }
+        @layer components {
+            .btn { @apply inline-flex min-h-[44px] select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50; }
+            .btn-primario { @apply bg-primaria text-white shadow-sm hover:bg-primaria-950 active:bg-primaria-950; }
+            .btn-secundario { @apply border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50; }
+            .btn-suave { @apply bg-primaria-50 text-primaria-900 hover:bg-primaria-100; }
+            .btn-perigo { @apply border border-rose-200 bg-white text-rose-700 shadow-sm hover:bg-rose-50; }
+            .btn-perigo-cheio { @apply bg-rose-600 text-white shadow-sm hover:bg-rose-700; }
+            .btn-fantasma { @apply text-slate-600 hover:bg-slate-100 hover:text-slate-900; }
+            .btn-sm { @apply min-h-[36px] rounded-md px-3 text-[13px]; }
+            .btn-icone { @apply w-11 px-0; }
+            .btn-icone.btn-sm { @apply w-9 px-0; }
+
+            .cartao { @apply rounded-xl border border-slate-200 bg-white shadow-sm; }
+            .entrada { @apply block min-h-[44px] w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-primaria focus:ring-2 focus:ring-primaria/15 disabled:bg-slate-50 disabled:text-slate-500; }
+            textarea.entrada { @apply min-h-[96px] py-2.5 leading-relaxed; }
+            select.entrada { @apply pr-8; }
+            .rotulo { @apply mb-1.5 block text-[13px] font-semibold text-slate-700; }
+            .ajuda { @apply mt-1.5 block text-xs leading-relaxed text-slate-500; }
+            .erro-campo { @apply mt-1.5 block text-xs font-semibold text-rose-600; }
+            .sobretitulo { @apply text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500; }
+            .pilula { @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset; }
+            .marcador { @apply h-4 w-4 shrink-0 rounded border-slate-300 text-primaria focus:ring-primaria/30; }
+        }
+    </style>
+
+    <!-- Comportamentos que o Tailwind não cobre: carteira, transições, impressão -->
+    <style>
+        .rolagem-x { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+        .rolagem-x::-webkit-scrollbar { display: none; }
+        .seguro-inferior { padding-bottom: env(safe-area-inset-bottom); }
+
+        /* Modo carteira (celular): cartões empilhados, o ativo na frente */
+        @media (max-width: 767px) {
+            .carteira-pilha { display: grid; padding-top: 26px; }
+            .carteira-pilha > .cartao-carteira {
+                grid-area: 1 / 1;
+                transform-origin: top center;
+                transition: transform .32s cubic-bezier(.2, .8, .2, 1), opacity .32s ease;
+            }
+            .cartao-carteira.ativo { z-index: 5; }
+            .cartao-carteira.depois {
+                transform: translateY(calc(var(--d) * -12px)) scale(calc(1 - var(--d) * .05));
+                opacity: calc(1 - var(--d) * .3);
+                cursor: pointer;
+            }
+            .cartao-carteira.depois .conteudo-carteira { visibility: hidden; }
+            .cartao-carteira.longe { opacity: 0; pointer-events: none; }
+            .cartao-carteira.antes { transform: translateX(-108%); opacity: 0; pointer-events: none; }
+        }
+
+        /* Tela de entrada: brasão da paróquia ao fundo; foto da igreja ao destacar uma comunidade */
+        .login-fundo {
+            background:
+                radial-gradient(ellipse 80% 60% at 50% 32%, rgba(59, 130, 246, .22), transparent 70%),
+                linear-gradient(180deg, #1E3A8A 0%, #172554 55%, #0B1533 100%);
+        }
+        /* Fotos em alta resolução (2720 x 1530): cobrem a tela sem esticar nem desfocar. */
+        .login-foto {
+            position: absolute; inset: 0;
+            background-size: cover; background-repeat: no-repeat;
+            opacity: 0; transform: scale(1.03);
+            transition: opacity .6s ease, transform 1.4s cubic-bezier(.2, .8, .2, 1);
+        }
+        .login-veu {
+            position: absolute; inset: 0; opacity: 0;
+            background: linear-gradient(180deg, rgba(11, 21, 51, .30) 0%, rgba(11, 21, 51, .15) 35%, rgba(11, 21, 51, .80) 78%, rgba(11, 21, 51, .92) 100%);
+            transition: opacity .6s ease;
+        }
+        .login-logo { transition: opacity .5s ease, transform .6s cubic-bezier(.2, .8, .2, 1); filter: drop-shadow(0 10px 28px rgba(0, 0, 0, .35)); }
+        .login-titulo { text-shadow: 0 2px 12px rgba(0, 0, 0, .35); }
+        .login-tela[data-previa="sjt"] .login-foto[data-igreja="sjt"],
+        .login-tela[data-previa="matriz"] .login-foto[data-igreja="matriz"] { opacity: 1; transform: scale(1); }
+        .login-tela:not([data-previa=""]) .login-veu { opacity: 1; }
+        .login-tela:not([data-previa=""]) .login-logo { opacity: 0; transform: scale(.92); }
+        .opcao-comunidade[data-ativo="1"] { border-color: rgba(30, 58, 138, .55); background: #EFF6FF; box-shadow: 0 0 0 1px rgba(30, 58, 138, .35); }
+        .opcao-comunidade[data-ativo="1"] .seta-comunidade { background: #1E3A8A; color: #fff; }
+        .opcao-comunidade .entrar-comunidade { display: none; }
+        .opcao-comunidade[data-ativo="1"] .entrar-comunidade { display: inline; }
+        @media (prefers-reduced-motion: reduce) {
+            .login-foto, .login-veu, .login-logo { transition: none; transform: none; }
+        }
+
+        /* Identidade da entrada por comunidade. Padrão (Matriz): azul-marinho #1E3A8A.
+           São Judas Tadeu: vinho litúrgico #7F1D1D / #991B1B sobre branco. */
+        /* Cartão de entrada em "água": vidro translúcido levemente escurecido,
+           com reflexo suave na diagonal e brilho na borda. Sem desfoque: a foto
+           da igreja aparece nítida por trás. Os textos sobre o vidro são claros;
+           campos e botões continuam brancos, com texto escuro. */
+        .login-cartao {
+            background:
+                linear-gradient(135deg, rgba(255, 255, 255, .22) 0%, rgba(255, 255, 255, .04) 40%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, .12) 100%),
+                rgba(11, 21, 51, .38);
+            border: 1px solid rgba(255, 255, 255, .38);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -1px 0 rgba(255, 255, 255, .12), 0 18px 40px -14px rgba(2, 6, 23, .55);
+        }
+        body[data-tema-login="sjt"] .login-cartao {
+            background:
+                linear-gradient(135deg, rgba(255, 255, 255, .22) 0%, rgba(255, 255, 255, .04) 40%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, .12) 100%),
+                rgba(60, 9, 9, .38);
+        }
+        .login-cartao .login-nome { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .45); }
+        .login-cartao .login-local,
+        .login-cartao .login-aviso { color: rgba(255, 255, 255, .92); text-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
+        .login-cartao .login-divisoria { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
+        .login-cartao .login-linha { background-color: rgba(255, 255, 255, .45); }
+        .login-cartao .login-voltar { color: #fff; }
+        .login-cartao .login-voltar:hover { background-color: rgba(255, 255, 255, .18); }
+        .login-cartao .entrada,
+        .login-cartao .btn-secundario { background-color: rgba(255, 255, 255, .92); border-color: rgba(255, 255, 255, .8); }
+        .login-cartao .btn-secundario:hover { background-color: #fff; }
+        .login-cartao .entrada:focus { background-color: #fff; border-color: #1E3A8A; }
+        .login-cartao .entrada::placeholder { color: #64748B; }
+        .login-cartao .opcao-comunidade:not([data-ativo="1"]) { background-color: rgba(255, 255, 255, .9); border-color: rgba(255, 255, 255, .8); }
+        .login-cartao .opcao-comunidade:not([data-ativo="1"]):hover { background-color: #fff; }
+        .login-cartao .opcao-comunidade .text-slate-500:not(.seta-comunidade) { color: #475569; }
+        body[data-tema-login="sjt"] .login-brasao { box-shadow: 0 0 0 1px rgba(255, 255, 255, .4); }
+        body[data-tema-login="sjt"] .login-veu {
+            background: linear-gradient(180deg, rgba(69, 10, 10, .30) 0%, rgba(69, 10, 10, .12) 35%, rgba(60, 9, 9, .80) 78%, rgba(45, 7, 7, .93) 100%);
+        }
+        body[data-tema-login="sjt"] .btn-primario { background-color: #991B1B; }
+        body[data-tema-login="sjt"] .btn-primario:hover,
+        body[data-tema-login="sjt"] .btn-primario:active { background-color: #7F1D1D; }
+        body[data-tema-login="sjt"] .btn:focus-visible { --tw-ring-color: rgba(153, 27, 27, .40); }
+        body[data-tema-login="sjt"] .entrada:focus { border-color: #991B1B; --tw-ring-color: rgba(153, 27, 27, .16); }
+        body[data-tema-login="sjt"] .opcao-comunidade[data-ativo="1"] { border-color: rgba(127, 29, 29, .50); background: #FEF2F2; box-shadow: 0 0 0 1px rgba(127, 29, 29, .30); }
+        body[data-tema-login="sjt"] .opcao-comunidade[data-ativo="1"] .seta-comunidade { background: #7F1D1D; color: #fff; }
+        body[data-tema-login="sjt"] #login-tela a,
+        body[data-tema-login="sjt"] #login-tela .text-primaria,
+        body[data-tema-login="sjt"] #modal-ativo .text-primaria { color: #991B1B; }
+        body[data-tema-login="sjt"] #modal-ativo .bg-primaria-50 { background-color: #FEF2F2; }
+        body[data-tema-login="sjt"] #modal-ativo .text-primaria-800 { color: #7F1D1D; }
+        body[data-tema-login="sjt"] #modal-ativo .ring-primaria-700\/10 { --tw-ring-color: rgba(127, 29, 29, .12); }
+        body[data-tema-login="sjt"] #login-tela .bg-primaria { background-color: #7F1D1D; }
+        body[data-tema-login="sjt"] #login-tela .opcao-comunidade:focus-visible,
+        body[data-tema-login="sjt"] #modal-ativo button:focus-visible { --tw-ring-color: rgba(153, 27, 27, .40); }
+
+        /* Entrada suave de modais e avisos */
+        .modal-fundo { transition: opacity .18s ease; }
+        .modal-painel { transition: transform .22s cubic-bezier(.2, .8, .2, 1), opacity .18s ease; }
+        .modal-fundo:not(.aberto) { opacity: 0; }
+        .modal-fundo:not(.aberto) .modal-painel { transform: translateY(16px); opacity: 0; }
+        .aviso-rapido { transition: transform .2s ease, opacity .2s ease; }
+        .aviso-rapido.oculto { opacity: 0; transform: translate(-50%, 8px); pointer-events: none; }
+
+        /* Folha de impressão (A4 paisagem) */
+        @page { size: A4 landscape; margin: 9mm; }
+        @media print {
+            body { background: #fff !important; }
+            body * { visibility: hidden !important; }
+            #folha-impressao, #folha-impressao * { visibility: visible !important; }
+            #folha-impressao {
+                position: absolute; inset: 0 auto auto 0; width: 100%;
+                border: 0 !important; box-shadow: none !important; padding: 0 !important; margin: 0 !important;
+                font-size: 9px;
+            }
+            #folha-impressao .colunas-impressao { column-count: 2 !important; }
+            #folha-impressao .quebra-evitar { break-inside: avoid; }
+            .nao-imprimir { display: none !important; }
+        }
+    </style>
+
+    <!-- Ícones vetoriais -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+    <!-- A aplicação inteira é desenhada dentro deste elemento por js/app.js -->
+    <div id="app"></div>
+
+    <noscript>
+        <p style="padding:16px">Este protótipo precisa de JavaScript ativado no navegador.</p>
+    </noscript>
+
+    <!-- Dados (cada comunidade com o seu conjunto isolado) -->
+    <script src="js/dados-sjt.js"></script>
+    <script src="js/liturgia.js"></script>
+    <script src="js/dados.js"></script>
+
+    <!-- Núcleo -->
+    <script src="js/ui.js"></script>
+    <script src="js/estado.js"></script>
+    <script src="js/regras.js"></script>
+
+    <!-- Telas -->
+    <script src="js/telas/login.js"></script>
+    <script src="js/telas/painel.js"></script>
+    <script src="js/telas/escala.js"></script>
+    <script src="js/telas/disponibilidade.js"></script>
+    <script src="js/telas/chamada.js"></script>
+    <script src="js/telas/admin.js"></script>
+    <script src="js/telas/formulario-admin.js"></script>
+    <script src="js/telas/relatorios.js"></script>
+
+    <!-- Roteamento e estrutura (por último) -->
+    <script src="js/app.js"></script>
+</body>
+</html>
