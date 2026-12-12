@@ -9,7 +9,8 @@
     <!-- Fonte -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Plus Jakarta Sans (texto) + JetBrains Mono (horários e datas, números tabulares) -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
 
     <!-- Tailwind CSS (Play CDN: adequado para protótipo; na Fase 2 o CSS será compilado) -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -18,11 +19,18 @@
             theme: {
                 extend: {
                     colors: {
-                        // Azul-marinho institucional
-                        primaria: {
-                            50: "#EFF6FF", 100: "#DBEAFE", 200: "#BFDBFE", 300: "#93C5FD", 400: "#60A5FA",
-                            500: "#3B82F6", 600: "#2563EB", 700: "#1D4ED8", 800: "#1E40AF", 900: "#1E3A8A",
-                            950: "#172554", DEFAULT: "#1E3A8A"
+                        // Cor da comunidade ativa (variáveis CSS definidas mais abaixo):
+                        // Matriz = azul-marinho #1E3A8A; São Judas Tadeu = vinho #7F1D1D / #991B1B.
+                        primaria: Object.fromEntries(
+                            ["50", "100", "200", "300", "400", "500", "600", "700", "800", "900", "950"]
+                                .map(t => [t, `rgb(var(--primaria-${t}) / <alpha-value>)`])
+                                .concat([["DEFAULT", "rgb(var(--primaria) / <alpha-value>)"]])
+                        ),
+                        // Superfícies em camadas da comunidade ativa: fundo da página e bordas de 1px
+                        fundo: "rgb(var(--fundo) / <alpha-value>)",
+                        borda: {
+                            DEFAULT: "rgb(var(--borda) / <alpha-value>)",
+                            suave: "rgb(var(--borda-suave) / <alpha-value>)"
                         },
                         // Âmbar discreto: só detalhes e selos litúrgicos
                         ambar: {
@@ -32,7 +40,8 @@
                         }
                     },
                     fontFamily: {
-                        sans: ['"Plus Jakarta Sans"', "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "sans-serif"]
+                        sans: ['"Plus Jakarta Sans"', "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "sans-serif"],
+                        mono: ['"JetBrains Mono"', "ui-monospace", "SFMono-Regular", "Consolas", "monospace"]
                     }
                 }
             }
@@ -47,7 +56,7 @@
             [data-lucide] { @apply inline-block shrink-0; }
         }
         @layer components {
-            .btn { @apply inline-flex min-h-[44px] select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50; }
+            .btn { @apply inline-flex min-h-[44px] select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition duration-150 active:scale-[.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50; }
             .btn-primario { @apply bg-primaria text-white shadow-sm hover:bg-primaria-950 active:bg-primaria-950; }
             .btn-secundario { @apply border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50; }
             .btn-suave { @apply bg-primaria-50 text-primaria-900 hover:bg-primaria-100; }
@@ -58,7 +67,9 @@
             .btn-icone { @apply w-11 px-0; }
             .btn-icone.btn-sm { @apply w-9 px-0; }
 
-            .cartao { @apply rounded-xl border border-slate-200 bg-white shadow-sm; }
+            .cartao { @apply rounded-xl border border-slate-200/80 bg-white; box-shadow: var(--sombra-1); }
+            /* Superfície elevada sobre o fundo temático (tela de início) */
+            .superficie { @apply rounded-xl border border-borda bg-white; box-shadow: var(--sombra-1); }
             .entrada { @apply block min-h-[44px] w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-primaria focus:ring-2 focus:ring-primaria/15 disabled:bg-slate-50 disabled:text-slate-500; }
             textarea.entrada { @apply min-h-[96px] py-2.5 leading-relaxed; }
             select.entrada { @apply pr-8; }
@@ -71,30 +82,79 @@
         }
     </style>
 
-    <!-- Comportamentos que o Tailwind não cobre: carteira, transições, impressão -->
+    <!-- Comportamentos que o Tailwind não cobre: tema, superfícies, transições, impressão -->
     <style>
+        /* Paleta da comunidade ativa (canais RGB, para aceitar transparência no Tailwind).
+           Padrão e Matriz: azul-marinho institucional. */
+        :root {
+            --primaria-50: 239 246 255; --primaria-100: 219 234 254; --primaria-200: 191 219 254;
+            --primaria-300: 147 197 253; --primaria-400: 96 165 250; --primaria-500: 59 130 246;
+            --primaria-600: 37 99 235; --primaria-700: 29 78 216; --primaria-800: 30 64 175;
+            --primaria-900: 30 58 138; --primaria-950: 23 37 84; --primaria: 30 58 138;
+            /* Superfícies (Matriz): ardósia fria #F1F5F9, cartões brancos, bordas frias */
+            --fundo: 241 245 249; --borda: 222 228 237; --borda-suave: 234 239 245;
+            /* Sombras em camadas: leves, sem halo exagerado */
+            --sombra-1: 0 1px 2px rgba(15, 23, 42, .04), 0 1px 3px rgba(15, 23, 42, .05);
+            --sombra-2: 0 2px 4px -1px rgba(15, 23, 42, .05), 0 8px 18px -6px rgba(15, 23, 42, .12);
+            --sombra-3: 0 4px 8px -2px rgba(15, 23, 42, .06), 0 18px 36px -12px rgba(15, 23, 42, .22);
+        }
+        /* São Judas Tadeu: vinho #881337 e vermelho litúrgico #991B1B sobre fundo quente #F7F3F2 */
+        body[data-tema="sjt"] {
+            --primaria-50: 253 242 244; --primaria-100: 252 228 232; --primaria-200: 249 202 211;
+            --primaria-300: 240 158 174; --primaria-400: 224 100 126; --primaria-500: 196 46 78;
+            --primaria-600: 172 27 54; --primaria-700: 153 27 27; --primaria-800: 140 20 50;
+            --primaria-900: 136 19 55; --primaria-950: 92 10 34; --primaria: 136 19 55;
+            --fundo: 247 243 242; --borda: 233 225 222; --borda-suave: 241 235 233;
+        }
+        body[data-tema] { background-color: rgb(var(--fundo)); }
+        [x-cloak] { display: none !important; }
+
+        /* Barra superior na cor da comunidade (vinho na SJT, azul-marinho na Matriz) */
+        .topo-vidro {
+            background: rgb(var(--primaria-900) / .97);
+            -webkit-backdrop-filter: blur(14px) saturate(140%);
+            backdrop-filter: blur(14px) saturate(140%);
+            box-shadow: 0 1px 0 rgba(15, 23, 42, .18), 0 6px 18px -12px rgba(15, 23, 42, .45);
+        }
+        .topo-vidro .entrada { border-color: rgba(255, 255, 255, .35); }
+        .barra-inferior-vidro {
+            background: rgba(255, 255, 255, .9);
+            -webkit-backdrop-filter: blur(14px) saturate(160%);
+            backdrop-filter: blur(14px) saturate(160%);
+            box-shadow: 0 -1px 0 rgba(15, 23, 42, .06), 0 -8px 20px -14px rgba(15, 23, 42, .3);
+        }
+        .link-topo { position: relative; }
+        .link-topo::after {
+            content: ""; position: absolute; left: 14px; right: 14px; bottom: -13px; height: 2px; border-radius: 2px;
+            background: #fff; transform: scaleX(0); transition: transform .25s cubic-bezier(.2, .8, .2, 1);
+        }
+        .link-topo[aria-current="page"]::after { transform: scaleX(1); }
+
+        /* Cartões interativos: elevação leve ao passar o mouse */
+        .cartao-elevar { transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s ease, border-color .22s ease; }
+        @media (hover: hover) {
+            .cartao-elevar:hover { transform: translateY(-2px); box-shadow: var(--sombra-2); border-color: rgb(203 213 225); }
+        }
+
+        /* Entrada suave do conteúdo ao trocar de tela */
+        @keyframes surgir { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+        .animar-entrada > * { animation: surgir .38s cubic-bezier(.2, .8, .2, 1) both; }
+        .animar-entrada > *:nth-child(2) { animation-delay: .04s; }
+        .animar-entrada > *:nth-child(3) { animation-delay: .08s; }
+
+        /* Gaveta do perfil (lateral) */
+        .gaveta-fundo { transition: opacity .25s ease; }
+        .gaveta-painel { transition: transform .32s cubic-bezier(.2, .8, .2, 1); box-shadow: -18px 0 40px -18px rgba(15, 23, 42, .35); }
+        .gaveta:not(.aberta) .gaveta-fundo { opacity: 0; }
+        .gaveta:not(.aberta) .gaveta-painel { transform: translateX(104%); }
+
+        @media (prefers-reduced-motion: reduce) {
+            .animar-entrada > *, .cartao-elevar, .gaveta-painel, .gaveta-fundo, .link-topo::after { animation: none !important; transition: none !important; }
+        }
+
         .rolagem-x { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
         .rolagem-x::-webkit-scrollbar { display: none; }
         .seguro-inferior { padding-bottom: env(safe-area-inset-bottom); }
-
-        /* Modo carteira (celular): cartões empilhados, o ativo na frente */
-        @media (max-width: 767px) {
-            .carteira-pilha { display: grid; padding-top: 26px; }
-            .carteira-pilha > .cartao-carteira {
-                grid-area: 1 / 1;
-                transform-origin: top center;
-                transition: transform .32s cubic-bezier(.2, .8, .2, 1), opacity .32s ease;
-            }
-            .cartao-carteira.ativo { z-index: 5; }
-            .cartao-carteira.depois {
-                transform: translateY(calc(var(--d) * -12px)) scale(calc(1 - var(--d) * .05));
-                opacity: calc(1 - var(--d) * .3);
-                cursor: pointer;
-            }
-            .cartao-carteira.depois .conteudo-carteira { visibility: hidden; }
-            .cartao-carteira.longe { opacity: 0; pointer-events: none; }
-            .cartao-carteira.antes { transform: translateX(-108%); opacity: 0; pointer-events: none; }
-        }
 
         /* Tela de entrada: brasão da paróquia ao fundo; foto da igreja ao destacar uma comunidade */
         .login-fundo {
@@ -209,6 +269,10 @@
 
     <!-- Ícones vetoriais -->
     <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Alpine.js: estado local e transições de componentes da tela de início
+         (filtro das escalas, missas realizadas). Via CDN, nada instalado. -->
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3/dist/cdn.min.js"></script>
 </head>
 <body>
     <!-- A aplicação inteira é desenhada dentro deste elemento por js/app.js -->
@@ -237,6 +301,7 @@
     <script src="js/telas/admin.js"></script>
     <script src="js/telas/formulario-admin.js"></script>
     <script src="js/telas/relatorios.js"></script>
+    <script src="js/perfil.js"></script>
 
     <!-- Roteamento e estrutura (por último) -->
     <script src="js/app.js"></script>

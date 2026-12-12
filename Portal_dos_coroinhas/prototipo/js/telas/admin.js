@@ -412,7 +412,7 @@
             return `
                 <li class="item-gestao flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:px-5" data-texto="${esc(UI.normalizarBusca(m.nome))}">
                     <div class="flex min-w-0 flex-1 items-center gap-3">
-                        ${UI.avatar(m.nome, "h-8 w-8 text-[11px]")}
+                        ${UI.avatar(m.nome, "h-8 w-8 text-[11px]", UI.fotoDe(m))}
                         <span class="min-w-0 truncate text-sm font-medium text-slate-900">${esc(nomeExibicao(m.nome))}${eu ? ' <span class="text-xs font-normal text-slate-400">(você)</span>' : ""}</span>
                         ${m.teste ? UI.pilula("Teste", "teste") : ""}
                     </div>
@@ -420,6 +420,7 @@
                         <select class="entrada min-h-[38px] text-[13px] sm:w-60" aria-label="Papel de ${esc(nomeExibicao(m.nome))}" data-ao-mudar="alterar-papel" data-id="${m.id}" ${eu ? "disabled" : ""}>
                             ${PAPEIS.map(p => `<option value="${p}" ${p === m.papel ? "selected" : ""}>${esc(p)}</option>`).join("")}
                         </select>
+                        <button type="button" class="btn btn-secundario btn-icone btn-sm h-[38px] w-[38px]" data-acao="abrir-ficha" data-id="${m.id}" aria-label="Ficha cadastral de ${esc(nomeExibicao(m.nome))}" title="Ficha cadastral">${icone("ficha")}</button>
                         <button type="button" class="btn btn-secundario btn-icone btn-sm h-[38px] w-[38px]" data-acao="abrir-historico" data-id="${m.id}" aria-label="Histórico mensal de ${esc(nomeExibicao(m.nome))}" title="Histórico mensal">${icone("historico")}</button>
                     </div>
                 </li>`;
@@ -657,7 +658,7 @@
                     descricao: esc(ctx.comunidade.nomeCompleto)
                 })}
                 ${ctx.suporte ? `<div class="mb-5">${UI.alerta("aviso", `<strong class="font-semibold">Modo suporte técnico:</strong> você está vendo ${esc(ctx.comunidade.nomeCompleto)} como responsável técnico. Use o seletor de comunidade para voltar.`)}</div>` : ""}
-                <nav class="rolagem-x -mx-4 mb-5 flex gap-2 px-4 lg:hidden" aria-label="Seções da coordenação">${abas}</nav>
+                <nav class="rolagem-x -mx-4 mb-6 flex gap-2 px-4 lg:mx-0 lg:flex-wrap lg:px-0" aria-label="Seções da coordenação">${abas}</nav>
                 ${renderizadores[aba](ctx)}`;
         },
         depois(ctx, parametros) {

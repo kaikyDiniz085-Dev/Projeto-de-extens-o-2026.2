@@ -309,6 +309,8 @@
     }
 
     function emailSimulado(membro, membros = []) {
+        // E-mail principal alterado pelo próprio membro no perfil
+        if (membro.perfil && membro.perfil.email) return membro.perfil.email;
         const numero = Number(String(membro.id).replace(/\D/g, "")) || 0;
         const repetido = membros.some(m => m.id !== membro.id && baseEmail(m) === baseEmail(membro));
         return `${baseEmail(membro)}${repetido ? numero : ""}@${DOMINIOS_SIMULADOS[numero % 3]}`;

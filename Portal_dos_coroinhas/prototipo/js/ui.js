@@ -57,7 +57,15 @@
         enviar: "send",
         lista: "list-checks",
         chave: "key-round",
-        mapa: "map-pin"
+        mapa: "map-pin",
+        usuario: "user-round",
+        telefone: "phone",
+        email: "mail",
+        gota: "droplet",
+        escola: "graduation-cap",
+        imagem: "image-plus",
+        ficha: "id-card",
+        lapis: "pencil"
     };
 
     function icone(nome, classe = "h-4 w-4") {
@@ -105,6 +113,17 @@
             return `[TESTE] ${capitalizar(texto.replace("[TESTE]", ""))}`;
         }
         return capitalizar(texto);
+    }
+
+    // Nome e sobrenome para saudações: "KAIKY OLIVEIRA DINIZ" -> "Kaiky Diniz".
+    // Contas de teste mostram o nome completo (sem o marcador [TESTE]).
+    function nomeSobrenome(nome) {
+        const texto = nomeExibicao(nome);
+        if (texto.startsWith("[TESTE]")) return texto.replace("[TESTE] ", "");
+        const palavras = texto.split(" ").filter(Boolean);
+        if (palavras.length <= 2) return texto;
+        const sobrenomes = palavras.slice(1).filter(p => !PARTICULAS.includes(p.toLowerCase()));
+        return `${palavras[0]} ${sobrenomes[sobrenomes.length - 1] || ""}`.trim();
     }
 
     function primeiroNome(nome) {
@@ -228,6 +247,14 @@
                     <span class="h-2 w-2 rounded-full ${ponto}" aria-hidden="true"></span>${esc(cor.nome)}</span>`;
     }
 
+    // Marcador discreto da cor litúrgica (ponto + nome curto), para cartões compactos
+    function pontoLiturgico(titulo) {
+        const cor = Liturgia.cor(titulo);
+        const [, ponto] = ESTILO_LITURGICO[cor.chave];
+        return `<span class="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-slate-500" title="Cor litúrgica: ${esc(cor.nome)}">
+                    <span class="h-2.5 w-2.5 rounded-full ${ponto}" aria-hidden="true"></span>${esc(cor.nome)}</span>`;
+    }
+
     // Bloco com prefácio e marcação do missal (dados de exemplo)
     function blocoLiturgia(titulo, compacto = false) {
         const dados = Liturgia.dados(titulo);
@@ -256,9 +283,15 @@
                 </div>`;
     }
 
-    function avatar(nome, tamanho = "h-9 w-9 text-xs") {
+    // Avatar: foto de perfil quando houver; senão, as iniciais na cor da comunidade.
+    function avatar(nome, tamanho = "h-9 w-9 text-xs", foto = "") {
+        if (foto) {
+            return `<img src="${esc(foto)}" alt="" class="${tamanho} shrink-0 rounded-full object-cover ring-1 ring-slate-900/10">`;
+        }
         return `<span class="inline-flex ${tamanho} shrink-0 items-center justify-center rounded-full bg-primaria-50 font-bold text-primaria-800 ring-1 ring-inset ring-primaria-700/10">${esc(iniciais(nome))}</span>`;
     }
+
+    const fotoDe = membro => (membro && membro.perfil && membro.perfil.foto) || "";
 
     // ------------------------------------------------------------------------
     // Estruturas de página
@@ -488,6 +521,8 @@
         capitalizar,
         nomeExibicao,
         primeiroNome,
+        nomeSobrenome,
+        fotoDe,
         iniciais,
         tituloLiturgico,
         dataCurta,
@@ -504,6 +539,7 @@
         tagFuncao,
         pilulaTurno,
         seloLiturgico,
+        pontoLiturgico,
         blocoLiturgia,
         blocoData,
         avatar,

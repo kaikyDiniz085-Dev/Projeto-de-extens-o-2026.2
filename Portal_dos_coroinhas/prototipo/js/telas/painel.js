@@ -1,328 +1,490 @@
 // ============================================================================
-// TELA: INÍCIO (coroinhas e cerimoniários)
-// Próximas missas, indicadores, falta (2 etapas), troca/substituição, pedidos
-// recebidos, avisos ao remetente (recusa e +1h sem resposta), vagas abertas
-// do grupo e histórico mensal.
-// No celular, "Minhas próximas missas" usa o modo carteira (cartões
-// empilhados); a partir de 768px, os cartões ficam abertos em grade.
+// TELA: INÍCIO (painel principal após o login)
+// Hierarquia: Bloco 1 (boas-vindas + status da disponibilidade + pendências)
+// e Bloco 2 (Minhas escalas em cartões, em ordem de data). Abaixo, as seções
+// complementares: trocas, vagas abertas do grupo, avisos e missas realizadas.
+// Na frente do cartão fica só o essencial (data, dia, horário, função,
+// status e o botão Recusar). Liturgia, cor litúrgica, prefácio, marcação do
+// missal e escalados aparecem apenas no modal de detalhes.
+// Regras preservadas: Recusar = falta em 2 etapas (a 1ª recomenda troca; a 2ª
+// exige justificativa), troca/substituição, pedidos recebidos, avisos ao
+// remetente (recusa e +1h sem resposta), vagas do grupo e histórico mensal.
+// Alpine.js (CDN) cuida só do filtro dos cartões e das missas realizadas.
 // ============================================================================
 (function () {
     "use strict";
 
     const { icone, esc, selo, nomeExibicao } = UI;
-    let filtro = "TODAS";
-    let indiceCarteira = 0;
+    const DIAS_CURTOS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+    const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+    const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
     const descricaoMissa = missa => `${UI.dataComDia(missa.data)} · ${missa.horario}`;
     const titulo = missa => UI.tituloLiturgico(missa.titulo);
     const rotuloGrupo = membro => Estado.grupoLiturgico(membro.papel) === "cerimoniario" ? "cerimoniário" : "coroinha";
 
+    function dataLocal(iso) {
+        const [ano, mes, dia] = String(iso).slice(0, 10).split("-").map(Number);
+        return new Date(ano, mes - 1, dia);
+    }
+    const diaCurto = iso => DIAS_CURTOS[dataLocal(iso).getDay()];
+
+    // "Hoje", "Amanhã" ou "Em N dias" a partir da data simulada
+    function distancia(iso) {
+        const dias = Math.round((dataLocal(iso) - dataLocal(window.DATA_SIMULADA)) / 86400000);
+        if (dias <= 0) return "Hoje";
+        if (dias === 1) return "Amanhã";
+        return `Em ${dias} dias`;
+    }
+
+    function hojePorExtenso() {
+        const d = dataLocal(window.DATA_SIMULADA);
+        return `${UI.diaDaSemana(window.DATA_SIMULADA)}, ${d.getDate()} de ${MESES[d.getMonth()]}`;
+    }
+
+    // Nome curto para listas; usuários de teste mantêm o marcador [TESTE]
+    const nomeLista = membro => !membro ? "Sem titular" : membro.teste ? nomeExibicao(membro.nome) : UI.nomeSobrenome(membro.nome);
+
+    // Funções com os nomes do sistema original, em formato legível (MESTRE -> Mestre)
+    const rotuloFuncao = funcao => { const f = String(funcao || ""); return f.charAt(0) + f.slice(1).toLowerCase(); };
+    function chipFuncao(funcao) {
+        const classes = funcao === "MESTRE"
+            ? "bg-primaria-50 text-primaria-900 ring-primaria-700/20"
+            : "bg-slate-100 text-slate-900 ring-slate-300/70";
+        return `<span class="inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-[13px] font-semibold ring-1 ring-inset ${classes}">${esc(rotuloFuncao(funcao))}</span>`;
+    }
+
     function dispensados(ctx) {
         return ctx.estado.avisosDispensados[ctx.membro.id] || [];
     }
 
-    // Linha-resumo de uma missa (usada em modais e listas)
+    // Linha-resumo de uma missa (usada nos modais de falta e troca)
     function resumoMissa(missa, posicao) {
         return `
             <div class="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                 ${UI.blocoData(missa.data)}
                 <div class="min-w-0">
                     <strong class="block text-sm font-semibold leading-snug text-slate-900">${esc(titulo(missa))}</strong>
-                    <span class="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">${esc(descricaoMissa(missa))}${posicao ? UI.tagFuncao(posicao.funcao) : ""}</span>
+                    <span class="mt-1 flex flex-wrap items-center gap-2 text-xs font-medium text-slate-700">${esc(descricaoMissa(missa))}${posicao ? UI.tagFuncao(posicao.funcao) : ""}</span>
                 </div>
             </div>`;
     }
 
+    // Superfície com cabeçalho e divisórias de 1px (seções complementares)
+    function painel({ rotulo, contagem = null, tom = "neutro", descricao = "", corpo, id = "", atributos = "" }) {
+        return `
+            <section class="superficie scroll-mt-24 overflow-hidden" ${id ? `id="${id}"` : ""} ${atributos}>
+                <header class="border-b border-borda px-4 py-3 sm:px-5">
+                    <h2 class="flex items-center gap-2 text-[15px] font-bold text-slate-900">${rotulo}${contagem !== null ? UI.contagem(contagem, tom) : ""}</h2>
+                    ${descricao ? `<p class="mt-0.5 text-[13px] text-slate-700">${descricao}</p>` : ""}
+                </header>
+                ${corpo}
+            </section>`;
+    }
+
+    // Coluna de data das listas complementares
+    function colunaData(missa) {
+        return `
+            <span class="w-11 shrink-0 text-center">
+                <span class="block text-[11px] font-bold uppercase tracking-[0.08em] text-slate-700">${diaCurto(missa.data)}</span>
+                <span class="mt-0.5 block font-mono text-[13px] font-semibold leading-tight tabular-nums text-slate-900">${UI.dataCurta(missa.data)}</span>
+            </span>
+            <span class="h-8 w-px shrink-0 bg-borda" aria-hidden="true"></span>`;
+    }
+
+    function situacaoPosicao(ctx, posicao) {
+        const pedidoAberto = ctx.estado.trocas.some(t => t.posicaoOrigemId === posicao.id && t.status === "AGUARDANDO_COLEGA");
+        return {
+            pedidoAberto,
+            podeAgir: posicao.status === "CONFIRMADO" && !pedidoAberto,
+            motivoBloqueio: pedidoAberto ? "Aguardando resposta do colega" : posicao.status === "PENDENTE" ? "Falta informada: vaga aberta" : "Sem ações disponíveis"
+        };
+    }
+
+    function seloPresenca(posicao, pedidoAberto) {
+        if (pedidoAberto) return UI.pilula("Em troca", "aviso", "troca");
+        if (posicao.status === "CONFIRMADO") return UI.pilula("Confirmado", "ok", "check");
+        return selo(posicao.status, "Falta informada");
+    }
+
     // ------------------------------------------------------------------------
-    // Cartões de ação (formulário e chamada)
+    // Modal de detalhes: liturgia, cor, prefácio, missal e todos os escalados
     // ------------------------------------------------------------------------
-    function cartaoFormulario(ctx) {
+    function abrirDetalheMissa(posicaoId) {
+        const ctx = Estado.obterContexto();
+        const local = Estado.localizarPosicao(ctx.estado, posicaoId);
+        if (!local) return;
+        const { missa, posicao } = local;
+        const { pedidoAberto, podeAgir, motivoBloqueio } = situacaoPosicao(ctx, posicao);
+        const escalados = missa.posicoes.map(p => {
+            const membro = Estado.buscarMembro(ctx.estado, p.membroId);
+            const eu = p.membroId === ctx.membro.id;
+            return `
+                <li class="flex min-h-[48px] items-center gap-2.5 px-3 py-2 ${eu ? "bg-primaria-50/70" : ""}">
+                    <span class="w-[76px] shrink-0">${chipFuncao(p.funcao)}</span>
+                    ${UI.avatar(membro && membro.nome, "h-7 w-7 text-[10px]", UI.fotoDe(membro))}
+                    <span class="min-w-0 flex-1 truncate text-sm ${p.status === "PENDENTE" ? "text-slate-500 line-through" : "font-medium text-slate-900"}">${esc(membro ? nomeExibicao(membro.nome) : "Sem titular")}</span>
+                    ${eu ? `<span class="shrink-0 rounded-full bg-primaria px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">você</span>` : ""}
+                    ${p.status !== "CONFIRMADO" ? `<span class="shrink-0">${selo(p.status)}</span>` : ""}
+                </li>`;
+        }).join("");
+
+        UI.abrirModal({
+            titulo: "Detalhes da missa",
+            largura: "max-w-lg",
+            corpo: `
+                <div class="space-y-4">
+                    <div class="flex items-start gap-3">
+                        ${UI.blocoData(missa.data, true)}
+                        <div class="min-w-0">
+                            <p class="text-[13px] font-semibold tabular-nums text-slate-700">${esc(UI.diaDaSemana(missa.data))}, ${esc(UI.dataCurta(missa.data))} · ${esc(missa.horario)} · ${esc(missa.turno)}</p>
+                            <div class="mt-2 flex flex-wrap items-center gap-2">
+                                ${chipFuncao(posicao.funcao)}
+                                ${seloPresenca(posicao, pedidoAberto)}
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <p class="sobretitulo mb-1.5 !text-slate-700">Celebração e cor litúrgica</p>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="text-base font-semibold leading-snug text-slate-900">${esc(titulo(missa))}</h3>
+                            ${UI.seloLiturgico(missa.titulo)}
+                        </div>
+                    </div>
+                    ${UI.blocoLiturgia(missa.titulo)}
+                    ${posicao.status !== "CONFIRMADO" ? `<p class="rounded-lg bg-slate-50 px-3 py-2 text-[13px] text-slate-700">${esc(posicao.detalhe)}</p>` : ""}
+                    <div>
+                        <p class="sobretitulo mb-2 !text-slate-700">Escalados nesta missa (${missa.posicoes.length})</p>
+                        <ul class="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">${escalados}</ul>
+                    </div>
+                </div>`,
+            rodape: podeAgir
+                ? `<button type="button" class="btn btn-secundario" data-acao="abrir-troca" data-id="${posicao.id}">${icone("troca")}Pedir troca</button>
+                   <button type="button" class="btn btn-perigo" data-acao="abrir-falta" data-id="${posicao.id}">${icone("fechar")}Recusar</button>`
+                : `<span class="flex items-center text-[13px] font-medium text-slate-700 sm:mr-auto">${esc(motivoBloqueio)}</span>
+                   <button type="button" class="btn btn-secundario" data-acao="fechar-modal">Fechar</button>`
+        });
+    }
+
+    // ------------------------------------------------------------------------
+    // Bloco 1: boas-vindas, status da disponibilidade e pendências
+    // ------------------------------------------------------------------------
+    function pendenciasDoMembro(ctx) {
+        const lidos = dispensados(ctx);
+        const meus = ctx.estado.trocas.filter(t => t.solicitanteId === ctx.membro.id);
+        const recebidos = ctx.estado.trocas.filter(t => t.substitutoId === ctx.membro.id && t.status === "AGUARDANDO_COLEGA").length;
+        const avisos = meus.filter(t => (t.status === "REPROVADO" && !lidos.includes(`RECUSA_${t.id}`)) ||
+            (Regras.semRespostaHaMaisDeUmaHora(t) && !lidos.includes(`ATRASO1H_${t.id}`) &&
+                !meus.some(o => o.status === "APROVADO" && o.posicaoOrigemId === t.posicaoOrigemId))).length;
+        const vagas = Regras.vagasCompativeis(ctx.estado, ctx.membro).length;
+        let chamadas = 0;
+        if (ctx.cerimoniario) {
+            chamadas = ctx.estado.missas.filter(m => Estado.missaJaAconteceu(m) &&
+                m.posicoes.some(p => p.funcao === "MESTRE" && p.membroId === ctx.membro.id) &&
+                !ctx.estado.relatorios.some(r => r.missaId === m.id && r.status !== "RECUSADO")).length +
+                ctx.estado.relatorios.filter(r => r.cerimoniarioId === ctx.membro.id && r.status === "RECUSADO").length;
+        }
+        return { recebidos, avisos, vagas, chamadas };
+    }
+
+    function blocoBoasVindas(ctx, pend) {
         const formulario = ctx.estado.formulario;
         const enviada = Boolean(Regras.respostaDoMembro(ctx.estado, ctx.membro.id));
         const aberto = Regras.prazoAberto(formulario);
-        const situacao = enviada
-            ? UI.pilula("Enviada", "ok", "check")
-            : aberto ? UI.pilula(`Até ${UI.dataCurta(formulario.prazoISO)}`, "espera", "relogio") : UI.pilula("Encerrado", "neutro", "cadeado");
-        return `
-            <a href="#/disponibilidade" class="cartao group flex items-center gap-4 p-4 transition hover:border-slate-300 hover:shadow-md">
-                <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primaria-50 text-primaria">${icone("prancheta", "h-5 w-5")}</span>
-                <span class="min-w-0 flex-1">
-                    <span class="flex flex-wrap items-center gap-2">
-                        <strong class="text-sm font-semibold text-slate-900">Disponibilidade · ${esc(UI.nomeMes(formulario.mes))}</strong>
-                        ${situacao}
-                    </span>
-                    <span class="mt-0.5 block text-xs leading-relaxed text-slate-500">${enviada ? "Você pode revisar a resposta enquanto o prazo estiver aberto." : "Marque as missas em que poderá servir no próximo mês."}</span>
-                </span>
-                <span class="text-slate-300 transition group-hover:text-primaria">${icone("direita", "h-5 w-5")}</span>
-            </a>`;
-    }
+        const mes = UI.nomeMes(formulario.mes).split("/")[0];
+        const prazo = `${UI.dataCurta(formulario.prazoISO)} às ${String(formulario.prazoISO).slice(11, 16)}`;
+        const [rotulo, tom, iconeStatus, detalhe] = enviada
+            ? ["Enviada", "ok", "check", aberto ? `Resposta registrada · revisão até ${prazo}` : "Resposta registrada"]
+            : aberto ? ["Aberta", "espera", "relogio", `Prazo: ${prazo}`]
+            : ["Encerrada", "neutro", "cadeado", "Prazo encerrado"];
 
-    function cartaoChamada(ctx) {
-        if (!ctx.cerimoniario) return "";
-        const pendentes = ctx.estado.missas.filter(m => Estado.missaJaAconteceu(m) &&
-            m.posicoes.some(p => p.funcao === "MESTRE" && p.membroId === ctx.membro.id) &&
-            !ctx.estado.relatorios.some(r => r.missaId === m.id && r.status !== "RECUSADO")).length;
-        const recusadas = ctx.estado.relatorios.filter(r => r.cerimoniarioId === ctx.membro.id && r.status === "RECUSADO").length;
-        return `
-            <a href="#/chamada" class="cartao group flex items-center gap-4 p-4 transition hover:border-slate-300 hover:shadow-md">
-                <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primaria-50 text-primaria">${icone("chamada", "h-5 w-5")}</span>
-                <span class="min-w-0 flex-1">
-                    <span class="flex flex-wrap items-center gap-2">
-                        <strong class="text-sm font-semibold text-slate-900">Chamada de presença</strong>
-                        ${pendentes ? UI.pilula(`${pendentes} pendente(s)`, "perigo") : ""}
-                        ${recusadas ? UI.pilula(`${recusadas} devolvida(s)`, "perigo") : ""}
-                    </span>
-                    <span class="mt-0.5 block text-xs leading-relaxed text-slate-500">Registre a presença dos coroinhas e anexe foto opcional.</span>
-                </span>
-                <span class="text-slate-300 transition group-hover:text-primaria">${icone("direita", "h-5 w-5")}</span>
-            </a>`;
-    }
-
-    // ------------------------------------------------------------------------
-    // Avisos ao remetente: recusas e pedidos sem resposta há mais de 1 hora
-    // ------------------------------------------------------------------------
-    function avisosRemetente(ctx) {
-        const lidos = dispensados(ctx);
-        const meus = ctx.estado.trocas.filter(t => t.solicitanteId === ctx.membro.id);
-        const recusas = meus.filter(t => t.status === "REPROVADO" && !lidos.includes(`RECUSA_${t.id}`));
-        const atrasos = meus.filter(t => Regras.semRespostaHaMaisDeUmaHora(t) && !lidos.includes(`ATRASO1H_${t.id}`) &&
-            !meus.some(o => o.status === "APROVADO" && o.posicaoOrigemId === t.posicaoOrigemId));
-        if (!recusas.length && !atrasos.length) return "";
-
-        const cartao = (troca, tipo) => {
-            const colega = Estado.buscarMembro(ctx.estado, troca.substitutoId);
-            const origem = Estado.localizarPosicao(ctx.estado, troca.posicaoOrigemId);
-            const missaTexto = origem ? `${titulo(origem.missa)} (${descricaoMissa(origem.missa)})` : "missa removida";
-            const recusa = tipo === "recusa";
-            return `
-                <div class="cartao flex flex-col gap-3 border-l-4 ${recusa ? "border-l-rose-500" : "border-l-amber-500"} p-4">
-                    <div class="flex items-start justify-between gap-2">
-                        ${recusa ? UI.pilula("Pedido recusado", "perigo") : UI.pilula("Sem resposta há mais de 1h", "aviso", "relogio")}
-                        <button type="button" class="btn btn-fantasma btn-icone btn-sm -mr-1 -mt-1" data-acao="dispensar-aviso" data-chave="${recusa ? "RECUSA" : "ATRASO1H"}_${troca.id}" aria-label="Dispensar aviso">${icone("fechar")}</button>
-                    </div>
-                    <p class="text-sm leading-relaxed text-slate-700">
-                        <strong class="font-semibold text-slate-900">${esc(nomeExibicao(colega && colega.nome))}</strong>
-                        ${recusa ? "recusou o seu pedido para" : "ainda não respondeu sobre"} <strong class="font-semibold text-slate-900">${esc(missaTexto)}</strong>.
-                        ${recusa && troca.motivoRecusa ? `<span class="mt-1 block text-xs text-slate-500">Motivo: "${esc(troca.motivoRecusa)}"</span>` : ""}
-                    </p>
-                    <div class="grid grid-cols-2 gap-2">
-                        <button type="button" class="btn btn-secundario btn-sm" data-acao="dispensar-aviso" data-chave="${recusa ? "RECUSA" : "ATRASO1H"}_${troca.id}">${recusa ? "Entendi" : "Aguardar"}</button>
-                        ${origem && origem.posicao.membroId === ctx.membro.id
-                            ? `<button type="button" class="btn btn-primario btn-sm" data-acao="abrir-troca" data-id="${troca.posicaoOrigemId}">Enviar para outro colega</button>`
-                            : ""}
-                    </div>
-                </div>`;
-        };
-        return `<div class="grid gap-3 md:grid-cols-2">${recusas.map(t => cartao(t, "recusa")).join("")}${atrasos.map(t => cartao(t, "atraso")).join("")}</div>`;
-    }
-
-    // ------------------------------------------------------------------------
-    // Pedidos recebidos
-    // ------------------------------------------------------------------------
-    function pedidosRecebidos(ctx) {
-        const recebidos = ctx.estado.trocas.filter(t => t.substitutoId === ctx.membro.id && t.status === "AGUARDANDO_COLEGA");
-        if (!recebidos.length) return "";
-        const itens = recebidos.map(troca => {
-            const solicitante = Estado.buscarMembro(ctx.estado, troca.solicitanteId);
-            const origem = Estado.localizarPosicao(ctx.estado, troca.posicaoOrigemId);
-            const destino = troca.posicaoDestinoId ? Estado.localizarPosicao(ctx.estado, troca.posicaoDestinoId) : null;
-            return `
-                <article class="flex flex-col gap-3 p-4 sm:p-5">
-                    <div class="flex items-center justify-between gap-3">
-                        <div class="flex min-w-0 items-center gap-3">
-                            ${UI.avatar(solicitante && solicitante.nome)}
-                            <div class="min-w-0">
-                                <strong class="block truncate text-sm font-semibold text-slate-900">${esc(nomeExibicao(solicitante && solicitante.nome))}</strong>
-                                <span class="text-xs text-slate-500">Enviado em ${esc(UI.dataHora(troca.criadoEm))}</span>
-                            </div>
-                        </div>
-                        ${UI.pilula(troca.tipo === "Troca" ? "Pede troca" : "Pede substituição", "espera", "troca")}
-                    </div>
-                    <div class="grid gap-2 ${destino ? "md:grid-cols-2" : ""}">
-                        <div>
-                            <p class="sobretitulo mb-1.5">Você assume</p>
-                            ${origem ? resumoMissa(origem.missa, origem.posicao) : UI.alerta("erro", "Missa removida da escala.")}
-                        </div>
-                        ${destino ? `
-                        <div>
-                            <p class="sobretitulo mb-1.5">${esc(UI.primeiroNome(solicitante.nome))} assume</p>
-                            ${resumoMissa(destino.missa, destino.posicao)}
-                        </div>` : ""}
-                    </div>
-                    ${troca.comentario ? `<p class="rounded-lg bg-slate-50 px-3 py-2 text-sm italic text-slate-600">"${esc(troca.comentario)}"</p>` : ""}
-                    <div class="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-                        <button type="button" class="btn btn-secundario" data-acao="recusar-pedido" data-id="${troca.id}">Recusar</button>
-                        <button type="button" class="btn btn-primario" data-acao="aceitar-pedido" data-id="${troca.id}">${icone("check")}Aceitar</button>
-                    </div>
-                </article>`;
-        }).join("");
-        return UI.secao({
-            titulo: "Pedidos para você",
-            descricao: "Ao aceitar, a escala é atualizada na hora.",
-            numero: recebidos.length,
-            tomNumero: "primaria",
-            semEspaco: true,
-            corpo: `<div class="divide-y divide-slate-100">${itens}</div>`
-        });
-    }
-
-    // ------------------------------------------------------------------------
-    // Cartão de missa (carteira no celular, grade no desktop)
-    // ------------------------------------------------------------------------
-    function cartaoMinhaMissa(ctx, { missa, posicao }, indice) {
-        const pedidoAberto = ctx.estado.trocas.some(t => t.posicaoOrigemId === posicao.id && t.status === "AGUARDANDO_COLEGA");
-        const podeAgir = posicao.status === "CONFIRMADO" && !pedidoAberto;
-        const borda = pedidoAberto ? "border-l-primaria-400" : posicao.status === "CONFIRMADO" ? "border-l-emerald-500" : "border-l-rose-500";
-        const motivoBloqueio = pedidoAberto ? "Troca aguardando resposta" : posicao.status === "PENDENTE" ? "Falta informada" : "Sem ações disponíveis";
-
-        const acoes = podeAgir ? `
-            <div class="grid grid-cols-2 gap-2">
-                <button type="button" class="btn btn-perigo" data-acao="abrir-falta" data-id="${posicao.id}">Informar falta</button>
-                <button type="button" class="btn btn-primario" data-acao="abrir-troca" data-id="${posicao.id}">${icone("troca")}Trocar</button>
-            </div>` : `
-            <button type="button" class="btn btn-secundario w-full" disabled>${esc(motivoBloqueio)}</button>`;
+        const linha = (iconeNome, cor, texto, botao) => `
+            <li class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:px-5">
+                <span class="${cor}">${icone(iconeNome, "h-[18px] w-[18px]")}</span>
+                <span class="min-w-0 flex-1 text-[13px] font-semibold text-slate-900">${texto}</span>
+                ${botao}
+            </li>`;
+        const rolar = (alvo, texto) => `<button type="button" class="btn btn-secundario btn-sm" data-acao="rolar-para" data-alvo="${alvo}">${texto}</button>`;
+        const itens = [
+            pend.recebidos ? linha("troca", "text-primaria", `${pend.recebidos} pedido(s) de troca para você responder`, rolar("painel-trocas", "Responder")) : "",
+            pend.avisos ? linha("alerta", "text-amber-600", `${pend.avisos} aviso(s) sobre pedidos que você enviou`, rolar("painel-trocas", "Ver avisos")) : "",
+            pend.chamadas ? linha("chamada", "text-rose-600", `${pend.chamadas} chamada(s) de presença pendente(s)`, `<a class="btn btn-secundario btn-sm" href="#/chamada">Abrir chamada</a>`) : "",
+            pend.vagas ? linha("usuario", "text-primaria", `${pend.vagas} vaga(s) aberta(s) no seu grupo`, rolar("vagas-abertas", "Ver vagas")) : ""
+        ].join("");
 
         return `
-            <article class="cartao-carteira cartao border-l-4 ${borda}" data-indice="${indice}" data-acao="carteira-selecionar" style="--d:0">
-                <div class="conteudo-carteira flex h-full flex-col gap-3 p-4">
-                    <div class="flex items-start gap-3">
-                        ${UI.blocoData(missa.data, indice === 0)}
-                        <div class="min-w-0 flex-1">
-                            <div class="flex items-start justify-between gap-2">
-                                <p class="pt-0.5 text-xs font-semibold text-slate-500">${esc(UI.diaDaSemana(missa.data))} · ${esc(missa.horario)}</p>
-                                ${pedidoAberto ? UI.pilula("Em troca", "espera") : selo(posicao.status)}
-                            </div>
-                            <h3 class="mt-1 text-[15px] font-semibold leading-snug text-slate-900">${esc(titulo(missa))}</h3>
-                            <div class="mt-2 flex flex-wrap items-center gap-2">
-                                ${UI.tagFuncao(posicao.funcao)}
-                                ${UI.pilulaTurno(missa.turno)}
-                                ${UI.seloLiturgico(missa.titulo)}
-                            </div>
+            <section class="superficie overflow-hidden" id="boas-vindas">
+                <div class="h-1 bg-primaria" aria-hidden="true"></div>
+                <div class="flex flex-col gap-4 p-4 sm:p-5 md:flex-row md:items-center md:justify-between">
+                    <div class="flex min-w-0 items-center gap-3.5">
+                        <button type="button" class="shrink-0 rounded-full ring-2 ring-primaria/25 ring-offset-2 transition hover:ring-primaria/60 active:scale-95" data-acao="abrir-perfil" aria-label="Abrir meu perfil">
+                            ${UI.avatar(ctx.membro.nome, "h-14 w-14 text-base", UI.fotoDe(ctx.membro))}
+                        </button>
+                        <div class="min-w-0">
+                            <p class="text-[13px] font-medium text-slate-700">${esc(hojePorExtenso())}</p>
+                            <h1 class="text-[22px] font-bold leading-tight tracking-tight text-slate-900 sm:text-[26px]">Olá, ${esc(UI.nomeSobrenome(ctx.membro.nome))}</h1>
+                            <p class="text-[13px] font-medium text-slate-700">${esc(ctx.papel)} · <span class="font-semibold text-primaria-900">${esc(ctx.comunidade.nome)}</span></p>
                         </div>
                     </div>
-                    ${UI.blocoLiturgia(missa.titulo, true)}
-                    ${posicao.status !== "CONFIRMADO" ? `<p class="text-xs text-slate-500">${esc(posicao.detalhe)}</p>` : ""}
-                    <div class="mt-auto">${acoes}</div>
+                    <a href="#/disponibilidade" class="flex items-center gap-3 rounded-xl border border-borda bg-fundo/60 px-3.5 py-2.5 transition hover:border-primaria/40 md:w-[340px]" id="status-disponibilidade">
+                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primaria text-white">${icone("prancheta", "h-5 w-5")}</span>
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-[13px] font-semibold text-slate-900">Disponibilidade de ${esc(mes)}</span>
+                            <span class="block text-xs font-medium tabular-nums text-slate-700">${esc(detalhe)}</span>
+                        </span>
+                        ${UI.pilula(rotulo, tom, iconeStatus)}
+                    </a>
                 </div>
-            </article>`;
-    }
-
-    function carteira(ctx, itens) {
-        if (!itens.length) return `<div class="cartao">${UI.vazio("Nenhuma missa nesta seleção.", "calendario")}</div>`;
-        if (indiceCarteira >= itens.length) indiceCarteira = 0;
-        const varias = itens.length >= 2;
-        return `
-            <div id="carteira" data-total="${itens.length}">
-                <div class="carteira-pilha md:grid md:grid-cols-2 md:gap-4 xl:grid-cols-3" id="carteira-pilha">
-                    ${itens.map((item, i) => cartaoMinhaMissa(ctx, item, i)).join("")}
-                </div>
-                ${varias ? `
-                <div class="mt-4 flex items-center justify-between gap-3 md:hidden">
-                    <button type="button" class="btn btn-secundario btn-icone" data-acao="carteira-navegar" data-delta="-1" aria-label="Missa anterior">${icone("esquerda", "h-5 w-5")}</button>
-                    <div class="flex flex-col items-center gap-1.5">
-                        <div class="flex items-center gap-1.5">
-                            ${itens.slice(0, 8).map((_, i) => `<button type="button" class="carteira-ponto h-1.5 w-1.5 rounded-full bg-slate-300 transition-all" data-acao="carteira-selecionar" data-indice="${i}" aria-label="Missa ${i + 1}"></button>`).join("")}
-                        </div>
-                        <span class="text-xs font-semibold text-slate-500" id="carteira-contador"></span>
-                    </div>
-                    <button type="button" class="btn btn-secundario btn-icone" data-acao="carteira-navegar" data-delta="1" aria-label="Próxima missa">${icone("direita", "h-5 w-5")}</button>
-                </div>` : ""}
-            </div>`;
-    }
-
-    // Aplica as classes do modo carteira sem redesenhar a tela.
-    function aplicarCarteira() {
-        const raiz = document.getElementById("carteira");
-        if (!raiz) return;
-        const cartoes = [...raiz.querySelectorAll(".cartao-carteira")];
-        cartoes.forEach((cartao, i) => {
-            const distancia = i - indiceCarteira;
-            cartao.classList.toggle("ativo", distancia === 0);
-            cartao.classList.toggle("antes", distancia < 0);
-            cartao.classList.toggle("depois", distancia > 0);
-            cartao.classList.toggle("longe", distancia > 2);
-            cartao.style.setProperty("--d", String(Math.max(0, distancia)));
-            cartao.style.zIndex = String(50 - Math.abs(distancia));
-        });
-        raiz.querySelectorAll(".carteira-ponto").forEach((ponto, i) => {
-            const ativo = i === indiceCarteira;
-            ponto.classList.toggle("w-4", ativo);
-            ponto.classList.toggle("bg-primaria", ativo);
-            ponto.classList.toggle("w-1.5", !ativo);
-            ponto.classList.toggle("bg-slate-300", !ativo);
-        });
-        const contador = document.getElementById("carteira-contador");
-        if (contador) contador.textContent = `${indiceCarteira + 1} de ${cartoes.length}`;
-    }
-
-    // Arrastar para o lado troca de cartão (celular)
-    function ativarGestos() {
-        const pilha = document.getElementById("carteira-pilha");
-        if (!pilha) return;
-        let inicioX = null;
-        pilha.addEventListener("touchstart", evento => { inicioX = evento.touches[0].clientX; }, { passive: true });
-        pilha.addEventListener("touchend", evento => {
-            if (inicioX === null) return;
-            const deslocamento = evento.changedTouches[0].clientX - inicioX;
-            inicioX = null;
-            if (Math.abs(deslocamento) < 45) return;
-            const total = Number(document.getElementById("carteira").dataset.total);
-            indiceCarteira = (indiceCarteira + (deslocamento < 0 ? 1 : -1) + total) % total;
-            aplicarCarteira();
-        });
+                ${itens ? `<ul class="divide-y divide-borda-suave border-t border-borda bg-fundo/40">${itens}</ul>` : ""}
+            </section>`;
     }
 
     // ------------------------------------------------------------------------
-    // Vagas abertas do mesmo grupo e pedidos enviados
+    // Bloco 2: Minhas escalas (cartões em ordem de data)
+    // ------------------------------------------------------------------------
+    function grupoFiltro(ctx, posicao) {
+        const { pedidoAberto } = situacaoPosicao(ctx, posicao);
+        return posicao.status === "CONFIRMADO" && !pedidoAberto ? "CONFIRMADO" : "PENDENTE";
+    }
+
+    function cartaoMissa(ctx, { missa, posicao }, indice) {
+        const { pedidoAberto, podeAgir, motivoBloqueio } = situacaoPosicao(ctx, posicao);
+        const grupo = grupoFiltro(ctx, posicao);
+        const d = dataLocal(missa.data);
+        const acento = pedidoAberto ? "border-l-amber-500" : posicao.status === "CONFIRMADO" ? "border-l-primaria" : "border-l-slate-400";
+        const proxima = indice === 0;
+        return `
+            <li class="cartao-escala" data-grupo="${grupo}" :hidden="!(filtro === 'TODAS' || filtro === '${grupo}')">
+                <article class="superficie flex h-full flex-col overflow-hidden rounded-2xl border-l-4 ${acento} transition duration-200 hover:-translate-y-0.5 hover:shadow-[var(--sombra-2)] motion-reduce:transform-none">
+                    <button type="button" class="flex flex-1 items-center gap-4 p-4 text-left" data-acao="detalhe-missa" data-id="${posicao.id}"
+                        aria-label="${esc(`Detalhes: ${UI.diaDaSemana(missa.data)}, ${UI.dataCurta(missa.data)} às ${missa.horario}, função ${rotuloFuncao(posicao.funcao)}`)}">
+                        <span class="flex w-[62px] shrink-0 flex-col items-center rounded-xl py-2 ${proxima ? "bg-primaria text-white" : "bg-primaria-50 text-primaria-900 ring-1 ring-inset ring-primaria-700/15"}" aria-hidden="true">
+                            <span class="text-[11px] font-bold uppercase tracking-[0.12em]">${diaCurto(missa.data)}</span>
+                            <span class="mt-0.5 text-[26px] font-bold leading-none tabular-nums">${String(d.getDate()).padStart(2, "0")}</span>
+                            <span class="mt-1 text-[11px] font-bold uppercase tracking-[0.12em]">${MESES_CURTOS[d.getMonth()]}</span>
+                        </span>
+                        <span class="min-w-0 flex-1">
+                            <span class="flex items-center justify-between gap-2">
+                                <span class="font-mono text-[24px] font-semibold leading-none tabular-nums text-slate-900">${esc(missa.horario)}</span>
+                                ${proxima ? `<span class="rounded-full bg-primaria-50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-primaria-900 ring-1 ring-inset ring-primaria-700/20">Próxima</span>` : ""}
+                            </span>
+                            <span class="mt-1.5 block truncate text-[13px] font-semibold text-slate-700">${esc(UI.diaDaSemana(missa.data))} · ${esc(missa.turno)}${proxima ? ` · ${esc(distancia(missa.data))}` : ""}</span>
+                            <span class="mt-2 flex items-center gap-2 text-[13px] font-medium text-slate-700">Função ${chipFuncao(posicao.funcao)}</span>
+                        </span>
+                    </button>
+                    <div class="flex min-h-[56px] items-center justify-between gap-3 border-t border-borda-suave bg-fundo/40 px-4 py-2">
+                        ${seloPresenca(posicao, pedidoAberto)}
+                        ${podeAgir
+                            ? `<button type="button" class="btn btn-perigo btn-sm" data-acao="abrir-falta" data-id="${posicao.id}">${icone("fechar")}Recusar</button>`
+                            : `<span class="truncate text-xs font-semibold text-slate-700">${esc(motivoBloqueio)}</span>`}
+                    </div>
+                </article>
+            </li>`;
+    }
+
+    function minhasEscalas(ctx, futuras) {
+        const total = { TODAS: futuras.length, CONFIRMADO: 0, PENDENTE: 0 };
+        futuras.forEach(({ posicao }) => total[grupoFiltro(ctx, posicao)]++);
+        const opcoes = [["TODAS", "Todas"], ["CONFIRMADO", "Confirmadas"], ["PENDENTE", "Pendências"]];
+        const filtro = futuras.length ? `
+            <div class="flex rounded-lg bg-white p-0.5 shadow-sm ring-1 ring-inset ring-borda" role="group" aria-label="Filtrar minhas escalas" x-cloak>
+                ${opcoes.map(([valor, rotulo]) => `
+                <button type="button" class="min-h-[36px] rounded-md px-3 text-[13px] font-semibold transition" :class="filtro === '${valor}' ? 'bg-primaria text-white' : 'text-slate-700 hover:bg-fundo hover:text-slate-900'" :aria-pressed="filtro === '${valor}'" @click="filtro = '${valor}'">
+                    ${rotulo} <span class="ml-0.5 tabular-nums opacity-80">${total[valor]}</span>
+                </button>`).join("")}
+            </div>` : "";
+
+        return `
+            <section id="minhas-escalas" class="scroll-mt-24" x-data="{ filtro: 'TODAS', total: ${JSON.stringify(total).replace(/"/g, "'")} }">
+                <div class="mb-3 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+                    <div>
+                        <h2 class="flex items-center gap-2 text-lg font-bold tracking-tight text-slate-900">Minhas escalas ${UI.contagem(futuras.length, "primaria")}</h2>
+                        <p class="mt-0.5 text-[13px] font-medium text-slate-700">Em ordem de data. Toque no cartão para ver a liturgia e os escalados.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        ${filtro}
+                        <button type="button" class="btn btn-secundario btn-sm" data-acao="abrir-historico">${icone("historico")}Histórico</button>
+                        <a class="btn btn-secundario btn-sm" href="#/escala">${icone("calendario")}Escala geral</a>
+                    </div>
+                </div>
+                ${futuras.length ? `
+                <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">${futuras.map((item, i) => cartaoMissa(ctx, item, i)).join("")}</ul>
+                <p class="superficie mt-1 px-5 py-6 text-center text-[13px] font-medium text-slate-700" hidden :hidden="total[filtro] > 0">Nenhuma missa neste filtro.</p>` : `
+                <div class="superficie flex items-center gap-3 px-4 py-5 sm:px-5">
+                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-fundo text-slate-600">${icone("calendario", "h-5 w-5")}</span>
+                    <p class="min-w-0 flex-1 text-sm font-medium text-slate-900">Você não tem missas futuras na escala deste mês.</p>
+                </div>`}
+            </section>`;
+    }
+
+    // ------------------------------------------------------------------------
+    // Seções complementares
     // ------------------------------------------------------------------------
     function vagasDoGrupo(ctx) {
         const vagas = Regras.vagasCompativeis(ctx.estado, ctx.membro);
         if (!vagas.length) return "";
-        return UI.secao({
-            titulo: "Vagas abertas para você",
+        return painel({
+            rotulo: "Vagas abertas para você",
+            contagem: vagas.length,
+            tom: "perigo",
+            id: "vagas-abertas",
             descricao: `Faltas informadas por outros ${rotuloGrupo(ctx.membro)}s. Assuma se puder servir.`,
-            numero: vagas.length,
-            tomNumero: "perigo",
-            semEspaco: true,
-            corpo: `<ul class="divide-y divide-slate-100">${vagas.map(({ missa, posicao }) => {
-                const titular = Estado.buscarMembro(ctx.estado, posicao.membroId);
-                return `
-                    <li class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:px-5">
-                        <div class="flex min-w-0 flex-1 items-center gap-3">
-                            ${UI.blocoData(missa.data)}
-                            <div class="min-w-0">
-                                <strong class="block text-sm font-semibold text-slate-900">${esc(titulo(missa))}</strong>
-                                <span class="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">${esc(descricaoMissa(missa))}${UI.tagFuncao(posicao.funcao)}</span>
-                                ${titular ? `<span class="mt-1 block text-xs text-slate-500">Titular: ${esc(nomeExibicao(titular.nome))} · ${esc(posicao.detalhe)}</span>` : ""}
-                            </div>
+            corpo: `
+                <ul class="divide-y divide-borda-suave">${vagas.map(({ missa, posicao }) => {
+                    const titular = Estado.buscarMembro(ctx.estado, posicao.membroId);
+                    return `
+                    <li class="flex items-center gap-3 px-4 py-3 sm:px-5">
+                        ${colunaData(missa)}
+                        <div class="min-w-0 flex-1">
+                            <p class="flex min-w-0 items-center gap-2">
+                                <span class="font-mono text-[14px] font-semibold tabular-nums text-slate-900">${esc(missa.horario)}</span>
+                                ${chipFuncao(posicao.funcao)}
+                            </p>
+                            ${titular ? `<p class="mt-1 truncate text-xs font-medium text-slate-700" title="${esc(posicao.detalhe)}">Titular: ${esc(nomeLista(titular))}</p>` : ""}
                         </div>
-                        <button type="button" class="btn btn-suave btn-sm" data-acao="assumir-vaga" data-id="${posicao.id}">Assumir vaga</button>
+                        <button type="button" class="btn btn-suave btn-sm shrink-0" data-acao="assumir-vaga" data-id="${posicao.id}">Assumir</button>
                     </li>`;
-            }).join("")}</ul>`
+                }).join("")}</ul>`
         });
     }
 
-    function minhasSolicitacoes(ctx) {
-        const enviadas = ctx.estado.trocas.filter(t => t.solicitanteId === ctx.membro.id);
-        if (!enviadas.length) return "";
-        return UI.secao({
-            titulo: "Pedidos que você enviou",
-            numero: enviadas.length,
-            semEspaco: true,
-            corpo: `<ul class="divide-y divide-slate-100">${[...enviadas].reverse().map(troca => {
-                const colega = Estado.buscarMembro(ctx.estado, troca.substitutoId);
-                const origem = Estado.localizarPosicao(ctx.estado, troca.posicaoOrigemId);
-                return `
-                    <li class="flex flex-col gap-1.5 px-4 py-3.5 sm:px-5">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-sm font-semibold text-slate-900">${esc(troca.tipo)} com ${esc(nomeExibicao(colega && colega.nome))}</span>
-                            ${selo(troca.status)}
+    function missasRealizadas(realizadas) {
+        if (!realizadas.length) return "";
+        return `
+            <section class="superficie overflow-hidden" x-data="{ aberto: false }" id="missas-realizadas">
+                <button type="button" class="flex min-h-[50px] w-full items-center justify-between gap-3 px-4 text-left transition hover:bg-fundo/50 sm:px-5" @click="aberto = !aberto" :aria-expanded="aberto">
+                    <span class="flex items-center gap-2 text-[15px] font-bold text-slate-900">Missas já realizadas ${UI.contagem(realizadas.length)}</span>
+                    <span class="text-slate-700 transition-transform duration-200" :class="aberto && 'rotate-180'">${icone("baixo", "h-4 w-4")}</span>
+                </button>
+                <ul class="divide-y divide-borda-suave border-t border-borda" x-show="aberto" x-transition.opacity.duration.200ms>
+                    ${realizadas.map(({ missa, posicao }) => `
+                    <li class="flex items-center gap-3 px-4 py-3 sm:px-5">
+                        ${colunaData(missa)}
+                        <div class="flex min-w-0 flex-1 items-center gap-2">
+                            <span class="font-mono text-[14px] font-semibold tabular-nums text-slate-900">${esc(missa.horario)}</span>
+                            ${chipFuncao(posicao.funcao)}
                         </div>
-                        <span class="text-xs text-slate-500">${origem ? esc(`${titulo(origem.missa)} · ${descricaoMissa(origem.missa)}`) : ""}</span>
-                        <span class="text-xs text-slate-400">Enviado em ${esc(UI.dataHora(troca.criadoEm))}</span>
-                        ${troca.status === "CANCELADO_POR_ACEITE" ? `<span class="text-xs text-slate-500">${esc(troca.comentario)}</span>` : ""}
-                    </li>`;
-            }).join("")}</ul>`
+                        ${selo(posicao.status, posicao.status === "PENDENTE" ? "Falta informada" : "")}
+                    </li>`).join("")}
+                </ul>
+            </section>`;
+    }
+
+    // Trocas: pedidos recebidos, avisos ao remetente e pedidos enviados
+    function painelTrocas(ctx) {
+        const lidos = dispensados(ctx);
+        const recebidos = ctx.estado.trocas.filter(t => t.substitutoId === ctx.membro.id && t.status === "AGUARDANDO_COLEGA");
+        const meus = ctx.estado.trocas.filter(t => t.solicitanteId === ctx.membro.id);
+        const recusas = meus.filter(t => t.status === "REPROVADO" && !lidos.includes(`RECUSA_${t.id}`));
+        const atrasos = meus.filter(t => Regras.semRespostaHaMaisDeUmaHora(t) && !lidos.includes(`ATRASO1H_${t.id}`) &&
+            !meus.some(o => o.status === "APROVADO" && o.posicaoOrigemId === t.posicaoOrigemId));
+        const enviados = [...meus].reverse();
+        if (!recebidos.length && !recusas.length && !atrasos.length && !enviados.length) return "";
+        const acoes = recebidos.length + recusas.length + atrasos.length;
+
+        const missaCurta = local => local ? `${UI.dataComDia(local.missa.data)} · ${local.missa.horario}` : "missa removida";
+
+        const itemRecebido = troca => {
+            const solicitante = Estado.buscarMembro(ctx.estado, troca.solicitanteId);
+            const origem = Estado.localizarPosicao(ctx.estado, troca.posicaoOrigemId);
+            const destino = troca.posicaoDestinoId ? Estado.localizarPosicao(ctx.estado, troca.posicaoDestinoId) : null;
+            const linha = (rotulo, local) => `
+                <p class="flex min-w-0 items-center gap-2 text-[13px]">
+                    <span class="w-[96px] shrink-0 truncate font-medium text-slate-700">${esc(rotulo)}</span>
+                    <span class="min-w-0 flex-1 truncate font-semibold tabular-nums text-slate-900">${esc(missaCurta(local))}</span>
+                    ${local ? chipFuncao(local.posicao.funcao) : ""}
+                </p>`;
+            return `
+                <li class="px-4 py-3.5 sm:px-5">
+                    <div class="flex items-center gap-2.5">
+                        ${UI.avatar(solicitante && solicitante.nome, "h-9 w-9 text-[11px]", UI.fotoDe(solicitante))}
+                        <div class="min-w-0 flex-1">
+                            <p class="truncate text-sm font-semibold text-slate-900">${esc(nomeExibicao(solicitante && solicitante.nome))}</p>
+                            <p class="truncate text-xs font-medium text-slate-700">${troca.tipo === "Troca" ? "Pede troca" : "Pede substituição"} · <span class="tabular-nums">${esc(UI.dataHora(troca.criadoEm))}</span></p>
+                        </div>
+                    </div>
+                    <div class="mt-2.5 space-y-1.5 rounded-lg border border-borda bg-fundo/60 px-3 py-2">
+                        ${linha("Você assume", origem)}
+                        ${destino ? linha(`${UI.primeiroNome(solicitante.nome)} assume`, destino) : ""}
+                    </div>
+                    ${troca.comentario ? `<p class="mt-2 text-[13px] italic text-slate-700">"${esc(troca.comentario)}"</p>` : ""}
+                    <div class="mt-3 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+                        <button type="button" class="btn btn-secundario btn-sm" data-acao="recusar-pedido" data-id="${troca.id}">Recusar</button>
+                        <button type="button" class="btn btn-primario btn-sm" data-acao="aceitar-pedido" data-id="${troca.id}">${icone("check")}Aceitar</button>
+                    </div>
+                </li>`;
+        };
+
+        const itemAviso = (troca, tipo) => {
+            const recusa = tipo === "recusa";
+            const chave = `${recusa ? "RECUSA" : "ATRASO1H"}_${troca.id}`;
+            const colega = Estado.buscarMembro(ctx.estado, troca.substitutoId);
+            const origem = Estado.localizarPosicao(ctx.estado, troca.posicaoOrigemId);
+            return `
+                <li class="px-4 py-3.5 sm:px-5">
+                    <div class="flex items-start gap-2.5">
+                        <span class="mt-0.5 ${recusa ? "text-rose-600" : "text-amber-600"}">${icone(recusa ? "alerta" : "relogio", "h-[18px] w-[18px]")}</span>
+                        <p class="min-w-0 flex-1 text-sm leading-snug text-slate-900">
+                            <strong class="font-semibold">${esc(nomeExibicao(colega && colega.nome))}</strong>
+                            ${recusa ? "recusou o seu pedido" : "não respondeu há mais de 1h"}
+                            <span class="mt-0.5 block text-[13px] font-medium tabular-nums text-slate-700">${esc(missaCurta(origem))}${recusa && troca.motivoRecusa ? ` · Motivo: "${esc(troca.motivoRecusa)}"` : ""}</span>
+                        </p>
+                        <button type="button" class="btn btn-fantasma btn-icone btn-sm -mr-1.5 -mt-1" data-acao="dispensar-aviso" data-chave="${chave}" aria-label="Dispensar aviso">${icone("fechar")}</button>
+                    </div>
+                    <div class="mt-2.5 grid grid-cols-2 gap-2 pl-[28px] sm:flex sm:justify-end">
+                        <button type="button" class="btn btn-secundario btn-sm" data-acao="dispensar-aviso" data-chave="${chave}">${recusa ? "Entendi" : "Aguardar"}</button>
+                        ${origem && origem.posicao.membroId === ctx.membro.id
+                            ? `<button type="button" class="btn btn-suave btn-sm" data-acao="abrir-troca" data-id="${troca.posicaoOrigemId}">Outro colega</button>`
+                            : ""}
+                    </div>
+                </li>`;
+        };
+
+        const itemEnviado = troca => {
+            const colega = Estado.buscarMembro(ctx.estado, troca.substitutoId);
+            const origem = Estado.localizarPosicao(ctx.estado, troca.posicaoOrigemId);
+            return `
+                <li class="flex items-center gap-3 px-4 py-3 sm:px-5">
+                    <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm text-slate-900">${esc(troca.tipo)} com <span class="font-semibold">${esc(nomeLista(colega))}</span></p>
+                        <p class="truncate text-[13px] font-medium tabular-nums text-slate-700">${esc(missaCurta(origem))}</p>
+                    </div>
+                    <span class="shrink-0">${selo(troca.status)}</span>
+                </li>`;
+        };
+
+        const grupo = (rotulo, itens) => itens ? `
+            <div>
+                <p class="border-b border-borda-suave bg-fundo/70 px-4 py-2 text-[12px] font-bold uppercase tracking-[0.06em] text-slate-700 sm:px-5">${rotulo}</p>
+                <ul class="divide-y divide-borda-suave">${itens}</ul>
+            </div>` : "";
+
+        return painel({
+            rotulo: "Trocas e substituições",
+            contagem: acoes || null,
+            tom: "primaria",
+            id: "painel-trocas",
+            corpo: `
+                <div class="divide-y divide-borda">
+                    ${grupo("Pedidos para você", recebidos.map(itemRecebido).join(""))}
+                    ${grupo("Avisos", recusas.map(t => itemAviso(t, "recusa")).join("") + atrasos.map(t => itemAviso(t, "atraso")).join(""))}
+                    ${grupo("Enviados por você", enviados.map(itemEnviado).join(""))}
+                </div>`
+        });
+    }
+
+    // Avisos da coordenação (do formulário do mês)
+    function painelAvisos(ctx) {
+        const avisos = (ctx.estado.formulario && ctx.estado.formulario.avisos) || [];
+        if (!avisos.length) return "";
+        return painel({
+            rotulo: "Avisos da coordenação",
+            id: "painel-avisos",
+            corpo: `<ul class="divide-y divide-borda-suave">${avisos.map(aviso => `
+                <li class="px-4 py-3.5 sm:px-5">
+                    <p class="text-sm font-semibold text-slate-900">${esc(aviso.titulo)}</p>
+                    <p class="mt-1 text-[13px] leading-relaxed text-slate-700">${esc(aviso.texto)}</p>
+                </li>`).join("")}</ul>`
         });
     }
 
@@ -383,101 +545,39 @@
         window.Historico.abrir(ctx.estado, alvo.dataset.id || ctx.membro.id);
     });
 
+
     // ------------------------------------------------------------------------
-    // Tela
+    // Tela: Bloco 1 (boas-vindas e status), Bloco 2 (Minhas escalas) e,
+    // abaixo, as seções complementares (trocas, vagas, avisos, realizadas).
     // ------------------------------------------------------------------------
     Telas.painel = {
         titulo: "Início",
         render(ctx) {
             const minhas = Estado.minhasPosicoes(ctx.estado, ctx.membro.id);
             const futuras = minhas.filter(item => !Estado.missaJaAconteceu(item.missa));
-            const confirmadas = futuras.filter(item => item.posicao.status === "CONFIRMADO").length;
-            const pendentes = futuras.length - confirmadas;
-            const filtradas = futuras.filter(item => filtro === "TODAS" ||
-                (filtro === "CONFIRMADO" ? item.posicao.status === "CONFIRMADO" : item.posicao.status !== "CONFIRMADO"));
             const realizadas = minhas.filter(item => Estado.missaJaAconteceu(item.missa));
-            const proxima = futuras[0];
+            const complementares = [painelTrocas(ctx), vagasDoGrupo(ctx), painelAvisos(ctx), missasRealizadas(realizadas)].filter(Boolean);
 
             return `
-                ${UI.cabecalhoTela({
-                    etiqueta: `Escala de ${UI.nomeMes(window.DATA_SIMULADA.slice(0, 7))}`,
-                    titulo: `Olá, ${esc(UI.primeiroNome(ctx.membro.nome))}`,
-                    descricao: `${esc(ctx.papel)} · ${esc(ctx.comunidade.nomeCompleto)}`,
-                    acoes: `<button type="button" class="btn btn-secundario" data-acao="abrir-historico">${icone("historico")}Meu histórico</button>
-                            <a class="btn btn-primario" href="#/escala">${icone("calendario")}Escala geral</a>`
-                })}
-
-                <div class="space-y-6">
-                    ${avisosRemetente(ctx)}
-
-                    <div class="grid gap-3 ${ctx.cerimoniario ? "lg:grid-cols-2" : ""}">
-                        ${cartaoFormulario(ctx)}
-                        ${cartaoChamada(ctx)}
-                    </div>
-
-                    <div class="grid grid-cols-3 gap-3">
-                        ${UI.indicador({ rotulo: "Próximas", valor: futuras.length, detalhe: proxima ? `Próxima: ${UI.dataCurta(proxima.missa.data)}` : "Sem missas", iconeNome: "calendario" })}
-                        ${UI.indicador({ rotulo: "Confirmadas", valor: confirmadas, tom: "ok", detalhe: "Presença garantida", iconeNome: "sucesso" })}
-                        ${UI.indicador({ rotulo: "Pendências", valor: pendentes, tom: pendentes ? "perigo" : "", detalhe: "Atenção necessária", iconeNome: "alerta" })}
-                    </div>
-
-                    ${pedidosRecebidos(ctx)}
-
-                    <section>
-                        <div class="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                            <div class="flex items-center gap-2">
-                                <h2 class="text-base font-semibold text-slate-900">Minhas próximas missas</h2>
-                                ${UI.contagem(filtradas.length)}
-                            </div>
-                            ${UI.segmentos([["TODAS", "Todas"], ["CONFIRMADO", "Confirmadas"], ["PENDENTE", "Pendências"]], filtro, "filtrar-painel", "Filtrar minhas missas")}
-                        </div>
-                        ${carteira(ctx, filtradas)}
-                    </section>
-
-                    ${vagasDoGrupo(ctx)}
-                    ${minhasSolicitacoes(ctx)}
-
-                    ${realizadas.length ? UI.secao({
-                        titulo: "Missas já realizadas",
-                        numero: realizadas.length,
-                        semEspaco: true,
-                        corpo: `<ul class="divide-y divide-slate-100">${realizadas.map(({ missa, posicao }) => `
-                            <li class="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
-                                <div class="min-w-0">
-                                    <span class="block truncate text-sm font-semibold text-slate-900">${esc(titulo(missa))}</span>
-                                    <span class="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">${esc(descricaoMissa(missa))}${UI.tagFuncao(posicao.funcao)}</span>
-                                </div>
-                                ${selo(posicao.status, posicao.status === "PENDENTE" ? "Falta informada" : "")}
-                            </li>`).join("")}</ul>`
-                    }) : ""}
+                <div class="space-y-6 sm:space-y-8">
+                    ${blocoBoasVindas(ctx, pendenciasDoMembro(ctx))}
+                    ${minhasEscalas(ctx, futuras)}
+                    ${complementares.length ? `
+                    <div class="grid gap-5 lg:grid-cols-2 lg:items-start">
+                        ${complementares.join("")}
+                    </div>` : ""}
                 </div>`;
-        },
-        depois() {
-            aplicarCarteira();
-            ativarGestos();
         }
     };
 
     // ------------------------------------------------------------------------
-    // Ações: filtros e carteira
+    // Ações da tela
     // ------------------------------------------------------------------------
-    UI.registrarAcao("filtrar-painel", alvo => {
-        filtro = alvo.dataset.valor;
-        indiceCarteira = 0;
-        App.atualizar();
-    });
+    UI.registrarAcao("detalhe-missa", alvo => abrirDetalheMissa(alvo.dataset.id));
 
-    UI.registrarAcao("carteira-selecionar", alvo => {
-        indiceCarteira = Number(alvo.dataset.indice) || 0;
-        aplicarCarteira();
-    });
-
-    UI.registrarAcao("carteira-navegar", alvo => {
-        const raiz = document.getElementById("carteira");
-        const total = raiz ? Number(raiz.dataset.total) : 0;
-        if (!total) return;
-        indiceCarteira = (indiceCarteira + Number(alvo.dataset.delta) + total) % total;
-        aplicarCarteira();
+    UI.registrarAcao("rolar-para", alvo => {
+        const destino = document.getElementById(alvo.dataset.alvo);
+        if (destino) destino.scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
     UI.registrarAcao("dispensar-aviso", alvo => {
@@ -505,7 +605,7 @@
                             <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primaria text-white">${icone("troca", "h-5 w-5")}</span>
                             <span class="min-w-0 flex-1">
                                 <span class="flex flex-wrap items-center gap-2"><strong class="text-sm font-semibold text-slate-900">Pedir troca ou substituição</strong>${UI.pilula("Recomendado", "espera")}</span>
-                                <span class="mt-0.5 block text-xs text-slate-500">Um colega do mesmo grupo assume a sua missa.</span>
+                                <span class="mt-0.5 block text-xs text-slate-600">Um colega do mesmo grupo assume a sua missa.</span>
                             </span>
                             <span class="text-primaria">${icone("direita")}</span>
                         </button>
@@ -513,7 +613,7 @@
                             <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600">${icone("alerta", "h-5 w-5")}</span>
                             <span class="min-w-0 flex-1">
                                 <strong class="block text-sm font-semibold text-slate-900">Não tenho substituto (informar falta)</strong>
-                                <span class="mt-0.5 block text-xs text-slate-500">A vaga fica aberta para outro ${rotuloGrupo(ctx.membro)} assumir.</span>
+                                <span class="mt-0.5 block text-xs text-slate-600">A vaga fica aberta para outro ${rotuloGrupo(ctx.membro)} assumir.</span>
                             </span>
                             <span class="text-slate-400">${icone("direita")}</span>
                         </button>

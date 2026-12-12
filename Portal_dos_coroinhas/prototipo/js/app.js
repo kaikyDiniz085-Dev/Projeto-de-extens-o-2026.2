@@ -1,7 +1,10 @@
 // ============================================================================
 // APLICAÇÃO: roteamento por hash, permissões por rota e estrutura da tela
 // Celular: topo compacto + barra de navegação inferior fixa.
-// Desktop (>= 1024px): barra lateral fixa com a navegação e o usuário.
+// Desktop (>= 1024px): barra de navegação superior fixa (vidro), com a
+// comunidade à esquerda, as seções no centro e o usuário à direita.
+// O tema (cores) acompanha a comunidade ativa: vinho na São Judas Tadeu e
+// azul-marinho na Matriz.
 // ============================================================================
 (function () {
     "use strict";
@@ -40,6 +43,17 @@
     }
 
     // ------------------------------------------------------------------------
+    // Tema por comunidade
+    // ------------------------------------------------------------------------
+    const COR_NAVEGADOR = { sjt: "#881337", matriz: "#1E3A8A" };
+
+    function aplicarTema(comunidadeId) {
+        document.body.dataset.tema = comunidadeId === "sjt" ? "sjt" : (comunidadeId ? "matriz" : "");
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", COR_NAVEGADOR[comunidadeId] || "#1E3A8A");
+    }
+
+    // ------------------------------------------------------------------------
     // Itens de navegação conforme o perfil
     // ------------------------------------------------------------------------
     function contarPendenciasAdmin(ctx) {
@@ -53,76 +67,37 @@
         const coordenacao = { rota: "admin", destino: "admin/validacoes", rotulo: "Coordenação", rotuloCurto: "Gestão", icone: "painel", contador: contarPendenciasAdmin(ctx) };
         if (ctx.serveAltar) itens.push({ rota: "painel", rotulo: "Início", icone: "casa" });
         if (!ctx.serveAltar && ctx.coordenacao) itens.push(coordenacao);
-        itens.push({ rota: "escala", rotulo: "Escala geral", rotuloCurto: "Escala", icone: "calendario" });
+        itens.push({ rota: "escala", rotulo: "Escala geral", rotuloCurto: "Escala", rotuloTopo: "Escala", icone: "calendario" });
         if (ctx.serveAltar) itens.push({ rota: "disponibilidade", rotulo: "Disponibilidade", rotuloCurto: "Formulário", icone: "prancheta" });
         if (ROTAS.chamada.permitido(ctx)) itens.push({ rota: "chamada", rotulo: "Chamada", icone: "chamada" });
         if (ctx.serveAltar && ctx.coordenacao) itens.push(coordenacao);
         return itens;
     }
 
-    // ------------------------------------------------------------------------
-    // Barra lateral (desktop)
-    // ------------------------------------------------------------------------
-    function htmlSubitensAdmin(rota) {
-        const abaAtual = rota.parametros[0] || "validacoes";
-        return `<ul class="mb-1 ml-[22px] mt-1 space-y-0.5 border-l border-slate-200 pl-3">
-                    ${Telas.admin.abas.map(([id, rotulo]) => {
-                        const ativo = rota.nome === "admin" && abaAtual === id;
-                        return `<li><a href="#/admin/${id}" class="flex min-h-[32px] items-center rounded-md px-2.5 text-[13px] transition ${ativo ? "bg-slate-100 font-semibold text-slate-900" : "text-slate-500 hover:bg-slate-50 hover:text-slate-900"}" ${ativo ? 'aria-current="page"' : ""}>${esc(rotulo)}</a></li>`;
-                    }).join("")}
-                </ul>`;
-    }
+    const itemAtivo = (item, rota) => rota.nome === item.rota || (item.rota === "admin" && rota.nome === "imprimir");
 
-    function htmlBarraLateral(ctx, itens, rota) {
-        const nome = UI.nomeExibicao(ctx.membro.nome);
-        const emAdmin = rota.nome === "admin" || rota.nome === "imprimir";
-        return `
-            <aside class="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-slate-200 bg-white lg:flex">
-                <a href="#/${rotaInicial(ctx)}" class="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
-                    ${UI.brasao(ctx.comunidade, "h-10 w-10")}
-                    <span class="min-w-0">
-                        <strong class="block text-sm font-bold leading-tight text-slate-900">Portal do Coroinha</strong>
-                        <span class="block truncate text-xs text-slate-500">${esc(ctx.comunidade.nome)}</span>
-                    </span>
-                </a>
-                <nav class="flex-1 overflow-y-auto px-3 py-4" aria-label="Navegação principal">
-                    <p class="sobretitulo px-3 pb-2">Menu</p>
-                    <ul class="space-y-0.5">
-                        ${itens.map(item => {
-                            const ativo = rota.nome === item.rota || (item.rota === "admin" && rota.nome === "imprimir");
-                            return `<li>
-                                <a href="#/${item.destino || item.rota}" class="flex min-h-[40px] items-center gap-3 rounded-lg px-3 text-sm font-medium transition ${ativo ? "bg-primaria-50 text-primaria-900" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}" ${ativo ? 'aria-current="page"' : ""}>
-                                    <span class="${ativo ? "text-primaria" : "text-slate-400"}">${icone(item.icone, "h-[18px] w-[18px]")}</span>
-                                    <span class="flex-1">${esc(item.rotulo)}</span>
-                                    ${item.contador ? UI.contagem(item.contador, "perigo") : ""}
-                                </a>
-                                ${item.rota === "admin" && emAdmin ? htmlSubitensAdmin(rota) : ""}
-                            </li>`;
-                        }).join("")}
-                    </ul>
-                </nav>
-                <div class="space-y-3 border-t border-slate-100 p-4">
-                    ${ctx.tecnico ? htmlSeletorComunidade(ctx) : ""}
-                    <div class="flex items-center gap-3">
-                        ${UI.avatar(ctx.membro.nome)}
-                        <span class="min-w-0 flex-1">
-                            <strong class="block truncate text-sm font-semibold text-slate-900">${esc(nome)}</strong>
-                            <span class="block truncate text-xs text-slate-500">${esc(ctx.papel)}</span>
-                        </span>
-                        <button type="button" class="btn btn-fantasma btn-icone btn-sm" data-acao="sair" aria-label="Sair" title="Sair">${icone("sair", "h-[18px] w-[18px]")}</button>
-                    </div>
-                </div>
-            </aside>`;
-    }
-
+    // ------------------------------------------------------------------------
     // Seletor de comunidade: exclusivo do administrador técnico
-    function htmlSeletorComunidade(ctx) {
+    // ------------------------------------------------------------------------
+    function htmlSeletorComunidade(ctx, compacto = false) {
+        const id = `troca-comunidade-${compacto ? "topo" : "gaveta"}`;
+        if (compacto) {
+            return `
+                <label class="relative flex items-center" title="${ctx.suporte ? "Modo suporte técnico" : "Administrador técnico"}">
+                    <span class="sr-only">Comunidade exibida</span>
+                    <span class="pointer-events-none absolute left-2.5 ${ctx.suporte ? "text-amber-600" : "text-slate-400"}">${icone("escudo", "h-4 w-4")}</span>
+                    <select id="${id}" class="entrada min-h-[36px] w-48 py-0 pl-8 text-[13px] ${ctx.suporte ? "border-amber-300 bg-amber-50" : ""}" data-ao-mudar="trocar-comunidade">
+                        ${Object.values(window.COMUNIDADES).map(c =>
+                            `<option value="${c.id}" ${c.id === ctx.comunidade.id ? "selected" : ""}>${esc(c.nome)}</option>`).join("")}
+                    </select>
+                </label>`;
+        }
         return `
-            <div class="rounded-lg border ${ctx.suporte ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-slate-50"} p-2.5">
-                <label for="troca-comunidade-${ctx.suporte ? "s" : "n"}" class="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] ${ctx.suporte ? "text-amber-800" : "text-slate-500"}">
+            <div class="rounded-xl border ${ctx.suporte ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-slate-50"} p-3">
+                <label for="${id}" class="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] ${ctx.suporte ? "text-amber-800" : "text-slate-500"}">
                     ${icone("escudo", "h-3.5 w-3.5")}${ctx.suporte ? "Modo suporte técnico" : "Administrador técnico"}
                 </label>
-                <select id="troca-comunidade-${ctx.suporte ? "s" : "n"}" class="entrada min-h-[38px] text-[13px]" data-ao-mudar="trocar-comunidade">
+                <select id="${id}" class="entrada min-h-[40px] text-[13px]" data-ao-mudar="trocar-comunidade">
                     ${Object.values(window.COMUNIDADES).map(c =>
                         `<option value="${c.id}" ${c.id === ctx.comunidade.id ? "selected" : ""}>${esc(c.nome)}</option>`).join("")}
                 </select>
@@ -130,36 +105,72 @@
     }
 
     // ------------------------------------------------------------------------
-    // Topo e barra inferior (celular)
+    // Barra superior: completa no desktop, compacta no celular
     // ------------------------------------------------------------------------
-    function htmlTopoCelular(ctx) {
+    // textoSoNoXl: no desktop estreito (1024–1279px) mostra só o brasão, para
+    // sobrar espaço aos links da navegação.
+    function htmlMarca(ctx, tamanho, textoSoNoXl = false) {
         return `
-            <header class="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur lg:hidden">
-                <div class="flex h-14 items-center gap-3 px-4">
-                    <a href="#/${rotaInicial(ctx)}" class="flex min-w-0 flex-1 items-center gap-2.5">
-                        ${UI.brasao(ctx.comunidade, "h-9 w-9")}
-                        <span class="min-w-0">
-                            <strong class="block text-[13px] font-bold leading-tight text-slate-900">Portal do Coroinha</strong>
-                            <span class="block truncate text-xs text-slate-500">${esc(ctx.comunidade.nome)}${ctx.suporte ? " · suporte" : ""}</span>
-                        </span>
-                    </a>
-                    <button type="button" class="flex min-h-[44px] items-center gap-2 rounded-full pl-1 pr-1" data-acao="abrir-menu-usuario" aria-label="Menu do usuário">
-                        ${UI.avatar(ctx.membro.nome)}
+            <a href="#/${rotaInicial(ctx)}" class="flex min-w-0 items-center gap-2.5" aria-label="Ir para o início" title="${esc(ctx.comunidade.nomeCompleto)}">
+                ${UI.brasao(ctx.comunidade, tamanho)}
+                <span class="min-w-0 ${textoSoNoXl ? "hidden xl:block" : ""}">
+                    <strong class="block text-[13px] font-bold leading-tight text-white lg:text-sm">Portal do Coroinha</strong>
+                    <span class="block truncate text-xs font-medium text-white/80">${esc(ctx.comunidade.nome)}${ctx.suporte ? " · suporte" : ""}</span>
+                </span>
+            </a>`;
+    }
+
+    function htmlTopo(ctx, itens, rota) {
+        const nome = UI.nomeSobrenome(ctx.membro.nome);
+        const foto = UI.fotoDe(ctx.membro);
+        return `
+            <header class="topo-vidro sticky top-0 z-30">
+                <!-- Celular -->
+                <div class="flex h-14 items-center gap-3 px-4 lg:hidden">
+                    <div class="min-w-0 flex-1">${htmlMarca(ctx, "h-9 w-9")}</div>
+                    <button type="button" class="flex min-h-[44px] items-center rounded-full p-0.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-95" data-acao="abrir-perfil" aria-label="Abrir meu perfil">
+                        ${UI.avatar(ctx.membro.nome, "h-9 w-9 text-xs ring-2 ring-white/40", foto)}
                     </button>
+                </div>
+                <!-- Desktop -->
+                <div class="mx-auto hidden h-16 max-w-7xl items-center gap-4 px-6 lg:flex xl:gap-6 xl:px-8">
+                    <div class="shrink-0">${htmlMarca(ctx, "h-10 w-10", true)}</div>
+                    <nav class="flex min-w-0 flex-1 items-center justify-center gap-1" aria-label="Navegação principal">
+                        ${itens.map(item => {
+                            const ativo = itemAtivo(item, rota);
+                            return `<a href="#/${item.destino || item.rota}" class="link-topo flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition ${ativo ? "text-white" : "text-white/75 hover:bg-white/10 hover:text-white"}" ${ativo ? 'aria-current="page"' : ""}>
+                                        <span class="hidden 2xl:inline-flex ${ativo ? "text-white" : "text-white/60"}">${icone(item.icone, "h-[18px] w-[18px]")}</span>
+                                        ${esc(item.rotuloTopo || item.rotulo)}
+                                        ${item.contador ? `<span class="inline-flex min-w-[22px] items-center justify-center rounded-full bg-white px-1.5 py-0.5 text-[11px] font-bold text-primaria-900">${item.contador}</span>` : ""}
+                                    </a>`;
+                        }).join("")}
+                    </nav>
+                    <div class="flex shrink-0 items-center gap-2">
+                        ${ctx.tecnico ? htmlSeletorComunidade(ctx, true) : ""}
+                        <button type="button" class="group flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70" data-acao="abrir-perfil" aria-label="Abrir meu perfil">
+                            ${UI.avatar(ctx.membro.nome, "h-9 w-9 text-xs ring-2 ring-white/40", foto)}
+                            <span class="hidden min-w-0 text-left ${ctx.tecnico ? "2xl:block" : "xl:block"}">
+                                <strong class="block max-w-[140px] truncate text-[13px] font-semibold leading-tight text-white">${esc(nome)}</strong>
+                                <span class="block max-w-[140px] truncate text-[11px] text-white/75">${esc(ctx.papel)}</span>
+                            </span>
+                            <span class="text-white/60 transition group-hover:text-white">${icone("baixo", "h-4 w-4")}</span>
+                        </button>
+                        <button type="button" class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70" data-acao="sair" aria-label="Sair" title="Sair">${icone("sair", "h-[18px] w-[18px]")}</button>
+                    </div>
                 </div>
             </header>`;
     }
 
     function htmlBarraInferior(itens, rota) {
         return `
-            <nav class="seguro-inferior fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden" aria-label="Navegação principal">
+            <nav class="barra-inferior-vidro seguro-inferior fixed inset-x-0 bottom-0 z-30 lg:hidden" aria-label="Navegação principal">
                 <div class="grid" style="grid-template-columns:repeat(${itens.length},minmax(0,1fr))">
                     ${itens.map(item => {
-                        const ativo = rota.nome === item.rota || (item.rota === "admin" && rota.nome === "imprimir");
-                        return `<a href="#/${item.destino || item.rota}" class="relative flex min-h-[60px] flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold transition ${ativo ? "text-primaria" : "text-slate-500 hover:text-slate-900"}" ${ativo ? 'aria-current="page"' : ""}>
-                                    ${ativo ? '<span class="absolute inset-x-5 top-0 h-0.5 rounded-full bg-primaria"></span>' : ""}
-                                    <span class="relative">${icone(item.icone, "h-[22px] w-[22px]")}
-                                        ${item.contador ? `<span class="absolute -right-2.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">${item.contador}</span>` : ""}
+                        const ativo = itemAtivo(item, rota);
+                        return `<a href="#/${item.destino || item.rota}" class="relative flex min-h-[60px] flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold transition active:scale-95 ${ativo ? "text-primaria" : "text-slate-500 hover:text-slate-900"}" ${ativo ? 'aria-current="page"' : ""}>
+                                    ${ativo ? '<span class="absolute inset-x-5 top-0 h-[3px] rounded-b-full bg-primaria"></span>' : ""}
+                                    <span class="relative flex h-7 w-12 items-center justify-center rounded-full transition ${ativo ? "bg-primaria-50" : ""}">${icone(item.icone, "h-[21px] w-[21px]")}
+                                        ${item.contador ? `<span class="absolute -right-0.5 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white ring-2 ring-white">${item.contador}</span>` : ""}
                                     </span>
                                     <span class="max-w-full truncate">${esc(item.rotuloCurto || item.rotulo)}</span>
                                 </a>`;
@@ -187,10 +198,13 @@
 
         if (!ctx) {
             document.title = "Entrar | Portal do Coroinha";
+            aplicarTema("");
+            if (window.Perfil) window.Perfil.fechar(true);
             // A entrada fica limpa: a faixa do protótipo só aparece dentro do sistema.
             raiz.innerHTML = Telas.login.render();
             if (Telas.login.depois) Telas.login.depois();
             UI.desenharIcones();
+            ultimaRota = null;
             return;
         }
 
@@ -200,23 +214,22 @@
             return;
         }
 
+        aplicarTema(ctx.comunidade.id);
         const tela = Telas[definicao.tela];
         const conteudo = tela.render(ctx, rota.parametros);
         document.title = `${tela.titulo || "Portal"} | ${ctx.comunidade.nome}`;
+        const novaTela = ultimaRota !== rota.caminho;
 
         const itens = itensNavegacao(ctx);
         raiz.innerHTML = `
-            ${htmlBarraLateral(ctx, itens, rota)}
-            <div class="min-h-screen lg:pl-64">
-                ${htmlFaixaPrototipo()}
-                ${htmlTopoCelular(ctx)}
-                <main id="conteudo" class="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 sm:px-6 sm:pt-7 lg:px-8 lg:pb-12">${conteudo}</main>
-            </div>
+            ${htmlFaixaPrototipo()}
+            ${htmlTopo(ctx, itens, rota)}
+            <main id="conteudo" class="isolate mx-auto w-full max-w-7xl px-4 pb-28 pt-5 sm:px-6 sm:pt-7 lg:pb-14 lg:pt-8 xl:px-8 ${novaTela ? "animar-entrada" : ""}">${conteudo}</main>
             ${htmlBarraInferior(itens, rota)}`;
 
         if (tela.depois) tela.depois(ctx, rota.parametros);
         UI.desenharIcones();
-        if (forcarTopo || ultimaRota !== rota.caminho) window.scrollTo(0, 0);
+        if (forcarTopo || novaTela) window.scrollTo(0, 0);
         ultimaRota = rota.caminho;
     }
 
@@ -275,35 +288,32 @@
     // ------------------------------------------------------------------------
     // Ações globais
     // ------------------------------------------------------------------------
+    // Sair pede confirmação antes de encerrar a sessão.
     UI.registrarAcao("sair", () => {
+        UI.abrirModal({
+            titulo: "Encerrar sessão?",
+            largura: "max-w-sm",
+            corpo: `
+                <div class="flex items-start gap-3">
+                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primaria-50 text-primaria">${icone("sair", "h-5 w-5")}</span>
+                    <p class="pt-0.5 text-sm leading-relaxed text-slate-600">Tem certeza de que deseja sair do Portal do Coroinha? Para voltar, será preciso entrar novamente.</p>
+                </div>`,
+            rodape: `<button type="button" class="btn btn-secundario" data-acao="fechar-modal">Cancelar</button>
+                     <button type="button" class="btn btn-primario" data-acao="confirmar-sair">${icone("sair")}Sim, sair</button>`
+        });
+    });
+
+    UI.registrarAcao("confirmar-sair", () => {
         UI.fecharModal();
+        if (window.Perfil) window.Perfil.fechar(true);
         Estado.encerrarSessao();
         location.hash = "";
         renderizar(true);
     });
 
-    UI.registrarAcao("abrir-menu-usuario", () => {
-        const ctx = Estado.obterContexto();
-        UI.abrirModal({
-            titulo: "Sua conta",
-            corpo: `
-                <div class="space-y-4">
-                    <div class="flex items-center gap-3">
-                        ${UI.avatar(ctx.membro.nome, "h-12 w-12 text-sm")}
-                        <div class="min-w-0">
-                            <strong class="block truncate text-base font-semibold text-slate-900">${esc(UI.nomeExibicao(ctx.membro.nome))}</strong>
-                            <span class="block text-sm text-slate-500">${esc(ctx.papel)} · ${esc(ctx.comunidade.nome)}</span>
-                        </div>
-                    </div>
-                    ${ctx.tecnico ? htmlSeletorComunidade(ctx) : ""}
-                </div>`,
-            rodape: `<button type="button" class="btn btn-secundario" data-acao="restaurar-dados">${icone("reiniciar")}Restaurar dados</button>
-                     <button type="button" class="btn btn-perigo" data-acao="sair">${icone("sair")}Sair</button>`
-        });
-    });
-
     UI.registrarAcao("trocar-comunidade", alvo => {
         UI.fecharModal();
+        if (window.Perfil) window.Perfil.fechar(true);
         Estado.alternarComunidadeAtiva(alvo.value);
         const ctx = Estado.obterContexto();
         UI.avisar(ctx.suporte ? `Modo suporte: exibindo ${ctx.comunidade.nome}` : `Exibindo ${ctx.comunidade.nome}`);
@@ -313,7 +323,7 @@
     UI.registrarAcao("restaurar-dados", () => {
         UI.abrirModal({
             titulo: "Restaurar dados do protótipo",
-            corpo: `<p class="text-sm leading-relaxed text-slate-600">Todas as ações feitas nesta apresentação (faltas, trocas, chamadas, formulários, regras e cadastros) serão desfeitas nas duas comunidades. A sessão também será encerrada.</p>`,
+            corpo: `<p class="text-sm leading-relaxed text-slate-600">Todas as ações feitas nesta apresentação (faltas, trocas, chamadas, formulários, perfis, regras e cadastros) serão desfeitas nas duas comunidades. A sessão também será encerrada.</p>`,
             rodape: `<button type="button" class="btn btn-secundario" data-acao="fechar-modal">Cancelar</button>
                      <button type="button" class="btn btn-primario" data-acao="confirmar-restauracao">Restaurar</button>`
         });
@@ -323,12 +333,13 @@
         Estado.restaurarDados();
         Estado.encerrarSessao();
         UI.fecharModal();
+        if (window.Perfil) window.Perfil.fechar(true);
         location.hash = "";
         renderizar(true);
         UI.avisar("Dados do protótipo restaurados.");
     });
 
-    window.App = { navegar, atualizar, renderizar, rotaInicial, exibirPoliticaSeNecessario };
+    window.App = { navegar, atualizar, renderizar, rotaInicial, exibirPoliticaSeNecessario, htmlSeletorComunidade };
 
     window.addEventListener("hashchange", () => renderizar(true));
     window.addEventListener("DOMContentLoaded", () => {
