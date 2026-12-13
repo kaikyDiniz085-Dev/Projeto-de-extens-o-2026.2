@@ -58,8 +58,9 @@
     // ------------------------------------------------------------------------
     function contarPendenciasAdmin(ctx) {
         const relatorios = ctx.estado.relatorios.filter(r => r.status === "PENDENTE_VALIDACAO").length;
-        const trocas = ctx.estado.trocas.filter(t => t.status === "AGUARDANDO_COLEGA").length;
-        return relatorios + trocas;
+        const trocas = ctx.estado.trocas.filter(t => t.status === "AGUARDANDO_COORDENACAO").length;
+        const vagas = Regras.listaCandidaturas(ctx.estado).filter(c => c.status === "AGUARDANDO_COORDENACAO").length;
+        return relatorios + trocas + vagas;
     }
 
     function itensNavegacao(ctx) {

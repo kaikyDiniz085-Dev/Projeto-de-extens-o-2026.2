@@ -47,11 +47,9 @@
 
     // Funções com os nomes do sistema original, em formato legível (MESTRE -> Mestre)
     const rotuloFuncao = funcao => { const f = String(funcao || ""); return f.charAt(0) + f.slice(1).toLowerCase(); };
+    // Etiqueta neutra e uniforme (Ajuste 12): cores por função só no Histórico
     function chipFuncao(funcao) {
-        const classes = funcao === "MESTRE"
-            ? "bg-primaria-50 text-primaria-900 ring-primaria-700/20"
-            : "bg-slate-100 text-slate-900 ring-slate-300/70";
-        return `<span class="inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-[13px] font-semibold ring-1 ring-inset ${classes}">${esc(rotuloFuncao(funcao))}</span>`;
+        return `<span class="chip-funcao inline-flex shrink-0 items-center rounded-md bg-slate-100 px-2 py-0.5 text-[13px] font-semibold text-slate-900 ring-1 ring-inset ring-slate-300/70">${esc(rotuloFuncao(funcao))}</span>`;
     }
 
     function dispensados(ctx) {
@@ -92,26 +90,84 @@
             <span class="h-8 w-px shrink-0 bg-borda" aria-hidden="true"></span>`;
     }
 
+    // Pedido de troca em andamento sobre esta posição. Só conta a missa de
+    // origem (a do solicitante): o card do destinatário nunca mostra espera.
+    function trocaEmAndamento(ctx, posicao) {
+        return ctx.estado.trocas.find(t => t.posicaoOrigemId === posicao.id && Regras.trocaAberta(t)) || null;
+    }
+
+    // Falta informada pelo titular: a posição continua com ele, mas a vaga fica aberta
+    const faltaInformada = posicao => posicao.status === "PENDENTE" && Boolean(posicao.membroId);
+
+    // Como a posição chegou ao titular atual: troca/substituição aprovada ou vaga
+    // aberta assumida. pedidoId aponta o item da linha do tempo em RECEBIDOS/ENVIADOS
+    // (null quando a coordenação designou direto e não há pedido para mostrar).
+    function origemCobertura(ctx, posicao) {
+        if (posicao.status !== "CONFIRMADO" || !posicao.membroId) return null;
+        const aprovadas = ctx.estado.trocas.filter(t => t.status === "APROVADO" &&
+            ((t.posicaoOrigemId === posicao.id && t.substitutoId === posicao.membroId) ||
+             (t.posicaoDestinoId === posicao.id && t.solicitanteId === posicao.membroId)));
+        const troca = aprovadas[aprovadas.length - 1];
+        if (troca) {
+            const outro = Estado.buscarMembro(ctx.estado, troca.substitutoId === posicao.membroId ? troca.solicitanteId : troca.substitutoId);
+            return { rotulo: `${troca.tipo === "Troca" ? "Missa assumida em troca com" : "Missa assumida em substituição de"} ${nomeLista(outro)}`, pedidoId: troca.id };
+        }
+        const vaga = Regras.listaCandidaturas(ctx.estado).find(c => c.posicaoId === posicao.id && c.membroId === posicao.membroId && c.status === "APROVADO");
+        if (vaga) {
+            const titular = vaga.titularId ? Estado.buscarMembro(ctx.estado, vaga.titularId) : null;
+            return { rotulo: titular ? `Vaga assumida no lugar de ${nomeLista(titular)}` : "Vaga aberta assumida", pedidoId: vaga.id };
+        }
+        const falta = ctx.estado.faltas.find(f => f.posicaoId === posicao.id && f.assumidoPorId === posicao.membroId);
+        if (falta) return { rotulo: `Vaga assumida no lugar de ${nomeLista(Estado.buscarMembro(ctx.estado, falta.membroId))}`, pedidoId: null };
+        return null;
+    }
+
     function situacaoPosicao(ctx, posicao) {
-        const pedidoAberto = ctx.estado.trocas.some(t => t.posicaoOrigemId === posicao.id && t.status === "AGUARDANDO_COLEGA");
+        const andamento = trocaEmAndamento(ctx, posicao);
+        const falta = faltaInformada(posicao);
         return {
-            pedidoAberto,
-            podeAgir: posicao.status === "CONFIRMADO" && !pedidoAberto,
-            motivoBloqueio: pedidoAberto ? "Aguardando resposta do colega" : posicao.status === "PENDENTE" ? "Falta informada: vaga aberta" : "Sem ações disponíveis"
+            andamento,
+            falta,
+            pedidoAberto: Boolean(andamento),
+            // Mesmo com falta informada, ainda dá para pedir troca/substituição
+            podeAgir: posicao.membroId === ctx.membro.id && !andamento && (posicao.status === "CONFIRMADO" || falta),
+            // Com falta já registrada, "Solicitar" vai direto para a troca
+            acaoSolicitar: falta ? "abrir-troca" : "abrir-falta"
         };
+    }
+
+    // Estados exibidos só como ícones interativos (sem texto visível; o
+    // rótulo fica no aria-label e no title)
+    function iconeEstado(nomeIcone, rotulo, cor, extra = "", tamanho = "h-[22px] w-[22px]") {
+        return `<span class="interativo inline-flex shrink-0 cursor-default items-center justify-center ${cor} ${extra}" role="img" aria-label="${esc(rotulo)}" title="${esc(rotulo)}" data-isolar-clique>${icone(nomeIcone, tamanho)}</span>`;
     }
 
     // "Confirmado" é exibido só como símbolo verde (com rótulo acessível)
     function iconeConfirmado(rotulo = "Confirmado", tamanho = "h-[22px] w-[22px]") {
-        return `<span class="interativo inline-flex shrink-0 cursor-default items-center justify-center text-emerald-600" role="img" aria-label="${esc(rotulo)}" title="${esc(rotulo)}" data-isolar-clique>${icone("sucesso", tamanho)}</span>`;
+        return iconeEstado("sucesso", rotulo, "text-emerald-600", "", tamanho);
     }
 
-    function seloPresenca(posicao, pedidoAberto) {
-        if (pedidoAberto) return UI.pilula("Em troca", "aviso", "troca");
-        if (posicao.status === "CONFIRMADO") return iconeConfirmado();
-        return selo(posicao.status, "Falta informada");
+    function iconesSituacao(ctx, posicao) {
+        const { andamento, falta } = situacaoPosicao(ctx, posicao);
+        const icones = [];
+        if (falta) icones.push(iconeEstado("xCirculo", "Falta informada", "text-rose-600", "estado-falta"));
+        if (andamento) {
+            const rotulo = andamento.status === "AGUARDANDO_COORDENACAO" ? "Aguardando aprovação da coordenação" : "Aguardando resposta do colega";
+            icones.push(iconeEstado("carregando", rotulo, "text-amber-600", "icone-aguardando estado-aguardando"));
+        }
+        if (!icones.length) {
+            const cobertura = origemCobertura(ctx, posicao);
+            // Missa recebida por troca/substituição/vaga: setas (o botão Solicitar usa outro ícone).
+            // Com pedido registrado, o ícone é um botão que leva à linha do tempo do pedido.
+            if (cobertura && cobertura.pedidoId) {
+                const rotulo = `${cobertura.rotulo}. Ver o andamento do pedido`;
+                icones.push(`<button type="button" class="interativo estado-troca -m-1.5 inline-flex shrink-0 items-center justify-center rounded-full p-1.5 text-primaria transition-colors hover:bg-primaria-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria/40" data-acao="ir-pedido" data-pedido="${cobertura.pedidoId}" aria-label="${esc(rotulo)}" title="${esc(rotulo)}">${icone("troca", "h-[22px] w-[22px]")}</button>`);
+            } else if (cobertura) icones.push(iconeEstado("troca", cobertura.rotulo, "text-primaria", "estado-troca"));
+            else if (posicao.status === "CONFIRMADO") icones.push(iconeConfirmado());
+            else icones.push(selo(posicao.status));
+        }
+        return `<span class="flex items-center gap-2">${icones.join("")}</span>`;
     }
-
     // Contador discreto, proporcional à altura do título
     const contadorDiscreto = n => `<span class="inline-flex h-5 min-w-[22px] items-center justify-center rounded-md bg-primaria-50 px-1.5 text-[12px] font-semibold leading-none tabular-nums text-primaria-900 ring-1 ring-inset ring-primaria-700/15">${n}</span>`;
 
@@ -127,7 +183,7 @@
         const { missa, posicao } = local;
         const realizada = Estado.missaJaAconteceu(missa);
         const minha = posicao.membroId === ctx.membro.id;
-        const { pedidoAberto, podeAgir, motivoBloqueio } = situacaoPosicao(ctx, posicao);
+        const { podeAgir, acaoSolicitar } = situacaoPosicao(ctx, posicao);
         const agir = podeAgir && minha && !realizada && !origem;
         const lit = Liturgia.dados(missa.titulo);
         const d = dataLocal(missa.data);
@@ -141,13 +197,13 @@
             const rotuloDestaque = p.membroId === ctx.membro.id ? "Você" : "Este membro";
             return `
                 <li class="grid grid-cols-[84px_minmax(0,1fr)_auto] items-center gap-3 px-3.5 py-2.5 ${destaque ? "bg-primaria-50/70" : ""}">
-                    <span>${chipFuncaoCor(p.funcao)}</span>
+                    <span>${chipFuncao(p.funcao)}</span>
                     <span class="flex min-w-0 items-center gap-2.5">
                         ${UI.avatar(membro && membro.nome, "h-7 w-7 text-[10px]", UI.fotoDe(membro))}
                         <span class="truncate text-sm ${p.status === "PENDENTE" ? "text-slate-600 line-through" : "font-medium text-slate-900"}">${esc(membro ? nomeExibicao(membro.nome) : "Sem titular")}</span>
                     </span>
                     <span class="flex items-center gap-1.5">
-                        ${destaque ? `<span class="rounded-full bg-primaria px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">${rotuloDestaque}</span>` : ""}
+                        ${destaque ? `<span class="marca-voce inline-flex h-4 items-center rounded bg-primaria-50 px-1 text-[9.5px] font-semibold uppercase leading-none tracking-[0.06em] text-primaria-900 ring-1 ring-inset ring-primaria-700/20">${rotuloDestaque}</span>` : ""}
                         ${p.status !== "CONFIRMADO" ? statusHistoricoCor(missa, p) : ""}
                     </span>
                 </li>`;
@@ -164,8 +220,8 @@
                <button type="button" class="btn btn-primario" data-acao="abrir-historico" data-id="${origem.membroId}" data-mes="${origem.mes}">${icone("esquerda")}Voltar ao histórico</button>`
             : agir
                 ? `<button type="button" class="btn btn-secundario" data-acao="fechar-modal">Fechar</button>
-                   <button type="button" class="btn btn-primario" data-acao="abrir-falta" data-id="${posicao.id}">${icone("troca")}Solicitar</button>`
-                : `<span class="flex items-center text-[13px] font-medium text-slate-700 sm:mr-auto">${esc(realizada ? "Missa já realizada" : motivoBloqueio)}</span>
+                   <button type="button" class="btn btn-primario" data-acao="${acaoSolicitar}" data-id="${posicao.id}">${icone("enviar")}Solicitar</button>`
+                : `${realizada ? `<span class="flex items-center text-[13px] font-medium text-slate-700 sm:mr-auto">Missa já realizada</span>` : ""}
                    <button type="button" class="btn btn-secundario" data-acao="fechar-modal">Fechar</button>`;
 
         UI.abrirModal({
@@ -188,8 +244,8 @@
 
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-fundo px-3.5 py-2.5 ring-1 ring-inset ring-borda">
                         <span class="text-[13px] font-semibold text-slate-700">${minha ? "Sua função" : `Função de ${esc(nomeLista(titular))}`}</span>
-                        ${chipFuncaoCor(posicao.funcao)}
-                        <span class="ml-auto">${realizada ? statusHistoricoCor(missa, posicao) : seloPresenca(posicao, pedidoAberto)}</span>
+                        ${chipFuncao(posicao.funcao)}
+                        <span class="ml-auto">${realizada ? statusHistoricoCor(missa, posicao) : iconesSituacao(ctx, posicao)}</span>
                         ${posicao.status !== "CONFIRMADO" && posicao.detalhe ? `<p class="w-full text-[13px] text-slate-700">${esc(posicao.detalhe)}</p>` : ""}
                     </div>
 
@@ -214,14 +270,21 @@
     // ------------------------------------------------------------------------
     // Bloco 1: boas-vindas, status da disponibilidade e pendências
     // ------------------------------------------------------------------------
+    // Pedidos de vaga do membro e os reprovados que ele ainda não dispensou
+    const minhasCandidaturas = ctx => Regras.listaCandidaturas(ctx.estado).filter(c => c.membroId === ctx.membro.id);
+    const vagasReprovadas = ctx => minhasCandidaturas(ctx).filter(c => c.status === "REPROVADO" && !dispensados(ctx).includes(`RECUSA_${c.id}`));
+
     function pendenciasDoMembro(ctx) {
         const lidos = dispensados(ctx);
         const meus = ctx.estado.trocas.filter(t => t.solicitanteId === ctx.membro.id);
         const recebidos = ctx.estado.trocas.filter(t => t.substitutoId === ctx.membro.id && t.status === "AGUARDANDO_COLEGA").length;
         const avisos = meus.filter(t => (t.status === "REPROVADO" && !lidos.includes(`RECUSA_${t.id}`)) ||
             (Regras.semRespostaHaMaisDeUmaHora(t) && !lidos.includes(`ATRASO1H_${t.id}`) &&
-                !meus.some(o => o.status === "APROVADO" && o.posicaoOrigemId === t.posicaoOrigemId))).length;
-        const vagas = Regras.vagasCompativeis(ctx.estado, ctx.membro).length;
+                !meus.some(o => (o.status === "APROVADO" || o.status === "AGUARDANDO_COORDENACAO") && o.posicaoOrigemId === t.posicaoOrigemId))).length +
+            vagasReprovadas(ctx).length;
+        // Vagas que o membro ainda não pediu
+        const vagas = Regras.vagasCompativeis(ctx.estado, ctx.membro)
+            .filter(({ posicao }) => !Regras.candidaturaPendente(ctx.estado, posicao.id, ctx.membro.id)).length;
         let chamadas = 0;
         if (ctx.cerimoniario) {
             chamadas = ctx.estado.missas.filter(m => Estado.missaJaAconteceu(m) &&
@@ -295,7 +358,7 @@
 
     // carteira: no celular o cartão vira item do carrossel horizontal (3+ missas)
     function cartaoMissa(ctx, { missa, posicao }, indice, carteira = false) {
-        const { pedidoAberto, podeAgir, motivoBloqueio } = situacaoPosicao(ctx, posicao);
+        const { podeAgir, acaoSolicitar } = situacaoPosicao(ctx, posicao);
         const grupo = grupoFiltro(ctx, posicao);
         const d = dataLocal(missa.data);
         const proxima = indice === 0;
@@ -316,10 +379,10 @@
                         </span>
                     </button>
                     <div class="flex min-h-[56px] items-center justify-between gap-3 border-t border-borda-suave bg-fundo/40 px-4 py-2">
-                        ${seloPresenca(posicao, pedidoAberto)}
+                        ${iconesSituacao(ctx, posicao)}
                         ${podeAgir
-                            ? `<button type="button" class="btn btn-secundario btn-sm" data-acao="abrir-falta" data-id="${posicao.id}">${icone("troca")}Solicitar</button>`
-                            : `<span class="truncate text-xs font-semibold text-slate-700">${esc(motivoBloqueio)}</span>`}
+                            ? `<button type="button" class="btn btn-secundario btn-sm botao-solicitar" data-acao="${acaoSolicitar}" data-id="${posicao.id}">${icone("enviar")}Solicitar</button>`
+                            : ""}
                     </div>
                 </article>
             </li>`;
@@ -379,14 +442,14 @@
         const vagas = Regras.vagasCompativeis(ctx.estado, ctx.membro);
         if (!vagas.length) return "";
         return painel({
-            rotulo: "Vagas abertas para você",
-            contagem: vagas.length,
-            tom: "perigo",
+            // Contador discreto, no mesmo padrão de "Minhas escalas"
+            rotulo: `Vagas abertas para você ${contadorDiscreto(vagas.length)}`,
             id: "vagas-abertas",
-            descricao: `Faltas informadas por outros ${rotuloGrupo(ctx.membro)}s. Assuma se puder servir.`,
+            descricao: `Faltas informadas por outros ${rotuloGrupo(ctx.membro)}s.`,
             corpo: `
                 <ul class="divide-y divide-borda-suave">${vagas.map(({ missa, posicao }) => {
                     const titular = Estado.buscarMembro(ctx.estado, posicao.membroId);
+                    const pedida = Regras.candidaturaPendente(ctx.estado, posicao.id, ctx.membro.id);
                     return `
                     <li class="flex items-center gap-3 px-4 py-3 sm:px-5">
                         ${colunaData(missa)}
@@ -397,7 +460,9 @@
                             </p>
                             ${titular ? `<p class="mt-1 truncate text-xs font-medium text-slate-700" title="${esc(posicao.detalhe)}">Titular: ${esc(nomeLista(titular))}</p>` : ""}
                         </div>
-                        <button type="button" class="btn btn-suave btn-sm shrink-0" data-acao="assumir-vaga" data-id="${posicao.id}">Assumir</button>
+                        ${pedida
+                            ? iconeEstado("carregando", "Aguardando aprovação da coordenação", "text-amber-600", "icone-aguardando estado-aguardando mr-2")
+                            : `<button type="button" class="btn btn-suave btn-sm shrink-0" data-acao="assumir-vaga" data-id="${posicao.id}">Assumir</button>`}
                     </li>`;
                 }).join("")}</ul>`
         });
@@ -425,48 +490,144 @@
             </section>`;
     }
 
-    // Trocas: pedidos recebidos, avisos ao remetente e pedidos enviados
+    // ------------------------------------------------------------------------
+    // Linha do tempo de um pedido de troca/substituição
+    // Enviado -> resposta do colega -> decisão da coordenação
+    // ------------------------------------------------------------------------
+    const dataHoraCurta = iso => iso ? `${String(iso).slice(8, 10)}/${String(iso).slice(5, 7)} ${String(iso).slice(11, 16)}` : "";
+
+    function etapasTroca(troca) {
+        const s = troca.status;
+        const recusaCoordenacao = s === "REPROVADO" && troca.etapaRecusa === "COORDENACAO";
+        const colega = s === "AGUARDANDO_COLEGA" ? { estado: "atual", texto: "Aguardando" }
+            : s === "CANCELADO_POR_ACEITE" ? { estado: "cancelado", texto: "Cancelado" }
+            : s === "REPROVADO" && !recusaCoordenacao ? { estado: "recusado", texto: "Recusou", data: troca.colegaRespondeuEm || troca.decididoEm }
+            : recusaCoordenacao && !troca.colegaRespondeuEm ? { estado: "ignorado", texto: "Sem resposta" }
+            : { estado: "feito", texto: "Aceitou", data: troca.colegaRespondeuEm };
+        const coordenacao = s === "AGUARDANDO_COORDENACAO" ? { estado: "atual", texto: "Aguardando" }
+            : s === "APROVADO" ? { estado: "feito", texto: "Aprovou", data: troca.decididoEm }
+            : recusaCoordenacao ? { estado: "recusado", texto: "Reprovou", data: troca.decididoEm }
+            : s === "AGUARDANDO_COLEGA" ? { estado: "futuro", texto: "Próxima etapa" }
+            : { estado: "ignorado", texto: "Não se aplica" };
+        return [
+            { titulo: "Enviado", estado: "feito", texto: "Pedido feito", data: troca.criadoEm },
+            { titulo: "Colega", ...colega },
+            { titulo: "Coordenação", ...coordenacao }
+        ];
+    }
+
+    // Pedido de vaga aberta: Enviado -> decisão da coordenação (sem etapa de colega)
+    function etapasCandidatura(c) {
+        const s = c.status;
+        const coordenacao = s === "AGUARDANDO_COORDENACAO" ? { estado: "atual", texto: "Aguardando" }
+            : s === "APROVADO" ? { estado: "feito", texto: "Aprovou", data: c.decididoEm }
+            : s === "REPROVADO" ? { estado: "recusado", texto: "Reprovou", data: c.decididoEm }
+            : { estado: "cancelado", texto: "Vaga preenchida", data: c.decididoEm };
+        return [
+            { titulo: "Enviado", estado: "feito", texto: "Pedido de vaga", data: c.criadoEm },
+            { titulo: "Coordenação", ...coordenacao }
+        ];
+    }
+
+    const ICONE_ETAPA = { feito: "check", atual: "carregando", recusado: "fechar", cancelado: "menos", ignorado: "menos", futuro: "" };
+    const DESCRICAO_ETAPA = { feito: "concluída", atual: "em andamento", recusado: "recusada", cancelado: "cancelada", ignorado: "não se aplica", futuro: "pendente" };
+
+    // Aceita um pedido de troca ou, já pronta, a lista de etapas (pedido de vaga).
+    // A grade tem sempre 3 colunas para as etapas ficarem alinhadas entre os itens.
+    function linhaDoTempo(trocaOuEtapas) {
+        const etapas = Array.isArray(trocaOuEtapas) ? trocaOuEtapas : etapasTroca(trocaOuEtapas);
+        return `
+            <ol class="linha-tempo mt-3 grid grid-cols-3" aria-label="Andamento do pedido">
+                ${etapas.map((e, i) => `
+                    <li class="etapa-troca min-w-0" data-estado="${e.estado}" aria-label="${esc(`${e.titulo}: ${e.texto} (${DESCRICAO_ETAPA[e.estado]})`)}">
+                        <span class="flex items-center" aria-hidden="true">
+                            <span class="marcador-etapa">${ICONE_ETAPA[e.estado] ? icone(ICONE_ETAPA[e.estado], "h-3 w-3") : ""}</span>
+                            ${i < etapas.length - 1 ? `<span class="trilho-etapa"></span>` : ""}
+                        </span>
+                        <span class="mt-1.5 block truncate pr-2 text-[11.5px] font-bold leading-tight text-slate-900" aria-hidden="true">${e.titulo}</span>
+                        <span class="texto-etapa block truncate pr-2 text-[11.5px] font-medium leading-tight" aria-hidden="true">${esc(e.texto)}</span>
+                        ${e.data ? `<span class="block truncate pr-2 font-mono text-[10.5px] leading-tight tabular-nums text-slate-500" aria-hidden="true">${esc(dataHoraCurta(e.data))}</span>` : ""}
+                    </li>`).join("")}
+            </ol>`;
+    }
+
+    // Ordena do mais recente para o mais antigo (empate: ordem de criação inversa)
+    const maisRecentesPrimeiro = lista => lista.map((e, ordem) => ({ ...e, ordem }))
+        .sort((a, b) => String(b.item.criadoEm || "").localeCompare(String(a.item.criadoEm || "")) || b.ordem - a.ordem);
+
+    // Trocas: pedidos recebidos, avisos ao remetente e pedidos enviados.
+    // Pedido de vaga aberta (Ajuste 13): fica em RECEBIDOS de quem se dispôs a
+    // servir e em ENVIADOS de quem informou a falta.
     function painelTrocas(ctx) {
         const lidos = dispensados(ctx);
-        const recebidos = ctx.estado.trocas.filter(t => t.substitutoId === ctx.membro.id && t.status === "AGUARDANDO_COLEGA");
         const meus = ctx.estado.trocas.filter(t => t.solicitanteId === ctx.membro.id);
+        const vagasPedidasPorMim = minhasCandidaturas(ctx);
+        const vagasDaMinhaFalta = Regras.listaCandidaturas(ctx.estado).filter(c => c.titularId === ctx.membro.id);
+        // Recebidos: pedidos esperando a minha resposta primeiro, depois os demais (mais recentes antes)
+        const recebidos = maisRecentesPrimeiro([
+            ...ctx.estado.trocas.filter(t => t.substitutoId === ctx.membro.id).map(t => ({ tipo: "troca", item: t })),
+            ...vagasPedidasPorMim.map(c => ({ tipo: "vaga", item: c }))
+        ]).sort((a, b) => (b.item.status === "AGUARDANDO_COLEGA") - (a.item.status === "AGUARDANDO_COLEGA"));
+        const paraResponder = recebidos.filter(e => e.item.status === "AGUARDANDO_COLEGA").length;
         const recusas = meus.filter(t => t.status === "REPROVADO" && !lidos.includes(`RECUSA_${t.id}`));
         const atrasos = meus.filter(t => Regras.semRespostaHaMaisDeUmaHora(t) && !lidos.includes(`ATRASO1H_${t.id}`) &&
-            !meus.some(o => o.status === "APROVADO" && o.posicaoOrigemId === t.posicaoOrigemId));
-        const enviados = [...meus].reverse();
+            !meus.some(o => (o.status === "APROVADO" || o.status === "AGUARDANDO_COORDENACAO") && o.posicaoOrigemId === t.posicaoOrigemId));
+        const recusasVaga = vagasReprovadas(ctx);
+        // Enviados: minhas trocas e os pedidos de outros para a vaga que eu abri
+        const enviados = maisRecentesPrimeiro([
+            ...meus.map(t => ({ tipo: "troca", item: t })),
+            ...vagasDaMinhaFalta.map(c => ({ tipo: "vaga", item: c }))
+        ]);
         if (!recebidos.length && !recusas.length && !atrasos.length && !enviados.length) return "";
-        const acoes = recebidos.length + recusas.length + atrasos.length;
+        const acoes = paraResponder + recusas.length + atrasos.length + recusasVaga.length;
+
+        // Justificativa da falta que abriu a vaga
+        const motivoFalta = c => {
+            const falta = ctx.estado.faltas.find(f => f.posicaoId === c.posicaoId && f.membroId === c.titularId && f.tipo === "INFORMADA");
+            return falta ? falta.motivo : "";
+        };
+
+        // Motivo escrito pelo solicitante, identificado com o rótulo "Motivo:"
+        const linhaMotivo = texto => texto ? `
+            <p class="motivo-pedido mt-2 text-[13px] leading-snug text-slate-700"><span class="mr-1 text-[11.5px] font-bold uppercase tracking-[0.04em] text-slate-500">Motivo:</span>${esc(texto)}</p>` : "";
 
         const missaCurta = local => local ? `${UI.dataComDia(local.missa.data)} · ${local.missa.horario}` : "missa removida";
+
+        // Missa clicável: abre o modal com a escala completa da celebração
+        const botaoMissa = (rotulo, local) => local ? `
+            <button type="button" class="missa-troca flex w-full min-w-0 items-center gap-2 rounded-lg px-1.5 py-1 text-left text-[13px] transition-colors hover:bg-white focus-visible:bg-white" data-acao="detalhe-missa" data-id="${local.posicao.id}"
+                aria-label="${esc(`Ver a escala de ${UI.diaDaSemana(local.missa.data)}, ${UI.dataCurta(local.missa.data)} às ${local.missa.horario}`)}">
+                ${rotulo ? `<span class="shrink-0 font-medium text-slate-700">${esc(rotulo)}</span>` : ""}
+                <span class="min-w-0 flex-1 truncate font-semibold tabular-nums text-slate-900">${esc(missaCurta(local))}</span>
+                ${chipFuncao(local.posicao.funcao)}
+                <span class="text-slate-400">${icone("direita", "h-3.5 w-3.5")}</span>
+            </button>` : `<p class="px-1.5 py-1 text-[13px] text-slate-600">Missa removida</p>`;
 
         const itemRecebido = troca => {
             const solicitante = Estado.buscarMembro(ctx.estado, troca.solicitanteId);
             const origem = Estado.localizarPosicao(ctx.estado, troca.posicaoOrigemId);
             const destino = troca.posicaoDestinoId ? Estado.localizarPosicao(ctx.estado, troca.posicaoDestinoId) : null;
-            const linha = (rotulo, local) => `
-                <p class="flex min-w-0 items-center gap-2 text-[13px]">
-                    <span class="w-[96px] shrink-0 truncate font-medium text-slate-700">${esc(rotulo)}</span>
-                    <span class="min-w-0 flex-1 truncate font-semibold tabular-nums text-slate-900">${esc(missaCurta(local))}</span>
-                    ${local ? chipFuncao(local.posicao.funcao) : ""}
-                </p>`;
+            const aguardando = troca.status === "AGUARDANDO_COLEGA";
             return `
-                <li class="px-4 py-3.5 sm:px-5">
+                <li class="item-troca px-4 py-3.5 sm:px-5" id="pedido-${troca.id}" data-status="${troca.status}">
                     <div class="flex items-center gap-2.5">
                         ${UI.avatar(solicitante && solicitante.nome, "h-9 w-9 text-[11px]", UI.fotoDe(solicitante))}
                         <div class="min-w-0 flex-1">
                             <p class="truncate text-sm font-semibold text-slate-900">${esc(nomeExibicao(solicitante && solicitante.nome))}</p>
-                            <p class="truncate text-xs font-medium text-slate-700">${troca.tipo === "Troca" ? "Pede troca" : "Pede substituição"} · <span class="tabular-nums">${esc(UI.dataHora(troca.criadoEm))}</span></p>
+                            <p class="truncate text-xs font-medium text-slate-700">${troca.tipo === "Troca" ? "Pede troca" : "Pede substituição"}</p>
                         </div>
                     </div>
-                    <div class="mt-2.5 space-y-1.5 rounded-lg border border-borda bg-fundo/60 px-3 py-2">
-                        ${linha("Você assume", origem)}
-                        ${destino ? linha(`${UI.primeiroNome(solicitante.nome)} assume`, destino) : ""}
+                    <div class="mt-2.5 space-y-0.5 rounded-lg border border-borda bg-fundo/60 p-1">
+                        ${botaoMissa("Você assume", origem)}
+                        ${troca.tipo === "Troca" ? botaoMissa(`${UI.primeiroNome(solicitante ? solicitante.nome : "Colega")} assume`, destino) : ""}
                     </div>
-                    ${troca.comentario ? `<p class="mt-2 text-[13px] italic text-slate-700">"${esc(troca.comentario)}"</p>` : ""}
+                    ${linhaMotivo(troca.comentario)}
+                    ${linhaDoTempo(troca)}
+                    ${aguardando ? `
                     <div class="mt-3 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
                         <button type="button" class="btn btn-secundario btn-sm" data-acao="recusar-pedido" data-id="${troca.id}">Recusar</button>
                         <button type="button" class="btn btn-primario btn-sm" data-acao="aceitar-pedido" data-id="${troca.id}">${icone("check")}Aceitar</button>
-                    </div>
+                    </div>` : ""}
                 </li>`;
         };
 
@@ -475,17 +636,20 @@
             const chave = `${recusa ? "RECUSA" : "ATRASO1H"}_${troca.id}`;
             const colega = Estado.buscarMembro(ctx.estado, troca.substitutoId);
             const origem = Estado.localizarPosicao(ctx.estado, troca.posicaoOrigemId);
+            const pelaCoordenacao = recusa && troca.etapaRecusa === "COORDENACAO";
             return `
                 <li class="px-4 py-3.5 sm:px-5">
                     <div class="flex items-start gap-2.5">
                         <span class="mt-0.5 ${recusa ? "text-rose-600" : "text-amber-600"}">${icone(recusa ? "alerta" : "relogio", "h-[18px] w-[18px]")}</span>
                         <p class="min-w-0 flex-1 text-sm leading-snug text-slate-900">
-                            <strong class="font-semibold">${esc(nomeExibicao(colega && colega.nome))}</strong>
-                            ${recusa ? "recusou o seu pedido" : "não respondeu há mais de 1h"}
-                            <span class="mt-0.5 block text-[13px] font-medium tabular-nums text-slate-700">${esc(missaCurta(origem))}${recusa && troca.motivoRecusa ? ` · Motivo: "${esc(troca.motivoRecusa)}"` : ""}</span>
+                            ${pelaCoordenacao
+                                ? `A <strong class="font-semibold">coordenação</strong> reprovou o seu pedido`
+                                : `<strong class="font-semibold">${esc(nomeExibicao(colega && colega.nome))}</strong> ${recusa ? "recusou o seu pedido" : "não respondeu há mais de 1h"}`}
+                            ${recusa && troca.motivoRecusa ? `<span class="mt-0.5 block text-[13px] font-medium text-slate-700">Motivo: "${esc(troca.motivoRecusa)}"</span>` : ""}
                         </p>
                         <button type="button" class="btn btn-fantasma btn-icone btn-sm -mr-1.5 -mt-1" data-acao="dispensar-aviso" data-chave="${chave}" aria-label="Dispensar aviso">${icone("fechar")}</button>
                     </div>
+                    <div class="mt-2 pl-[22px]">${botaoMissa("", origem)}</div>
                     <div class="mt-2.5 grid grid-cols-2 gap-2 pl-[28px] sm:flex sm:justify-end">
                         <button type="button" class="btn btn-secundario btn-sm" data-acao="dispensar-aviso" data-chave="${chave}">${recusa ? "Entendi" : "Aguardar"}</button>
                         ${origem && origem.posicao.membroId === ctx.membro.id
@@ -498,21 +662,78 @@
         const itemEnviado = troca => {
             const colega = Estado.buscarMembro(ctx.estado, troca.substitutoId);
             const origem = Estado.localizarPosicao(ctx.estado, troca.posicaoOrigemId);
+            const destino = troca.posicaoDestinoId ? Estado.localizarPosicao(ctx.estado, troca.posicaoDestinoId) : null;
             return `
-                <li class="flex items-center gap-3 px-4 py-3 sm:px-5">
-                    <div class="min-w-0 flex-1">
-                        <p class="truncate text-sm text-slate-900">${esc(troca.tipo)} com <span class="font-semibold">${esc(nomeLista(colega))}</span></p>
-                        <p class="truncate text-[13px] font-medium tabular-nums text-slate-700">${esc(missaCurta(origem))}</p>
+                <li class="item-troca px-4 py-3.5 sm:px-5" id="pedido-${troca.id}" data-status="${troca.status}">
+                    <p class="truncate text-sm text-slate-900">${esc(troca.tipo)} com <span class="font-semibold">${esc(nomeLista(colega))}</span></p>
+                    <div class="mt-2 space-y-0.5 rounded-lg border border-borda bg-fundo/60 p-1">
+                        ${botaoMissa(troca.tipo === "Troca" ? "Sua missa" : "", origem)}
+                        ${troca.tipo === "Troca" ? botaoMissa("Você assume", destino) : ""}
                     </div>
-                    <span class="shrink-0">${selo(troca.status)}</span>
+                    ${linhaMotivo(troca.comentario)}
+                    ${linhaDoTempo(troca)}
                 </li>`;
         };
 
-        const grupo = (rotulo, itens) => itens ? `
-            <div>
-                <p class="border-b border-borda-suave bg-fundo/70 px-4 py-2 text-[12px] font-bold uppercase tracking-[0.06em] text-slate-700 sm:px-5">${rotulo}</p>
-                <ul class="divide-y divide-borda-suave">${itens}</ul>
+        // RECEBIDOS de quem se dispôs a servir: a vaga que vai receber, aguardando a coordenação
+        const itemVagaRecebida = c => {
+            const local = Estado.localizarPosicao(ctx.estado, c.posicaoId);
+            const titular = c.titularId ? Estado.buscarMembro(ctx.estado, c.titularId) : null;
+            return `
+                <li class="item-troca item-vaga px-4 py-3.5 sm:px-5" id="pedido-${c.id}" data-status="${c.status}">
+                    <div class="flex items-center gap-2.5">
+                        ${UI.avatar(titular ? titular.nome : "Vaga", "h-9 w-9 text-[11px]", UI.fotoDe(titular))}
+                        <div class="min-w-0 flex-1">
+                            <p class="truncate text-sm font-semibold text-slate-900">${titular ? esc(nomeExibicao(titular.nome)) : "Vaga sem titular"}</p>
+                            <p class="truncate text-xs font-medium text-slate-700">Vaga aberta · você se dispôs a servir</p>
+                        </div>
+                    </div>
+                    <div class="mt-2.5 rounded-lg border border-borda bg-fundo/60 p-1">${botaoMissa("Você assume", local)}</div>
+                    ${linhaMotivo(motivoFalta(c))}
+                    ${linhaDoTempo(etapasCandidatura(c))}
+                </li>`;
+        };
+
+        // ENVIADOS de quem informou a falta: quem se dispôs a assumir a sua vaga
+        const itemVagaEnviada = c => {
+            const local = Estado.localizarPosicao(ctx.estado, c.posicaoId);
+            const candidato = Estado.buscarMembro(ctx.estado, c.membroId);
+            return `
+                <li class="item-troca item-vaga px-4 py-3.5 sm:px-5" id="pedido-${c.id}" data-status="${c.status}">
+                    <p class="truncate text-sm text-slate-900">Vaga aberta · <span class="font-semibold">${esc(nomeLista(candidato))}</span> se dispôs a assumir</p>
+                    <div class="mt-2 rounded-lg border border-borda bg-fundo/60 p-1">${botaoMissa("Sua missa", local)}</div>
+                    ${linhaMotivo(motivoFalta(c))}
+                    ${linhaDoTempo(etapasCandidatura(c))}
+                </li>`;
+        };
+
+        const itemVagaReprovada = c => {
+            const chave = `RECUSA_${c.id}`;
+            const local = Estado.localizarPosicao(ctx.estado, c.posicaoId);
+            return `
+                <li class="px-4 py-3.5 sm:px-5">
+                    <div class="flex items-start gap-2.5">
+                        <span class="mt-0.5 text-rose-600">${icone("alerta", "h-[18px] w-[18px]")}</span>
+                        <p class="min-w-0 flex-1 text-sm leading-snug text-slate-900">
+                            A <strong class="font-semibold">coordenação</strong> reprovou o seu pedido de vaga
+                            ${c.motivoRecusa ? `<span class="mt-0.5 block text-[13px] font-medium text-slate-700">Motivo: "${esc(c.motivoRecusa)}"</span>` : ""}
+                        </p>
+                        <button type="button" class="btn btn-fantasma btn-icone btn-sm -mr-1.5 -mt-1" data-acao="dispensar-aviso" data-chave="${chave}" aria-label="Dispensar aviso">${icone("fechar")}</button>
+                    </div>
+                    <div class="mt-2 pl-[22px]">${botaoMissa("", local)}</div>
+                    <div class="mt-2.5 grid grid-cols-1 pl-[28px] sm:flex sm:justify-end">
+                        <button type="button" class="btn btn-secundario btn-sm" data-acao="dispensar-aviso" data-chave="${chave}">Entendi</button>
+                    </div>
+                </li>`;
+        };
+
+        // recibos: RECEBIDOS e ENVIADOS separam cada pedido com borda de papel rasgado
+        const grupo = (rotulo, itens, total, recibos = false) => itens ? `
+            <div data-grupo-trocas="${rotulo}">
+                <p class="flex items-center gap-2 border-b border-borda-suave bg-fundo/70 px-4 py-2 text-[12px] font-bold uppercase tracking-[0.06em] text-slate-700 sm:px-5">${rotulo}${total ? `<span class="rounded-md bg-white px-1.5 py-px text-[11px] font-semibold tabular-nums text-slate-700 ring-1 ring-inset ring-borda">${total}</span>` : ""}</p>
+                <ul class="lista-trocas rolagem-fina max-h-[min(440px,60vh)] overflow-y-auto overscroll-contain ${recibos ? "lista-recibos" : "divide-y divide-borda-suave"}">${itens}</ul>
             </div>` : "";
+        const htmlItem = (e, paraVaga, paraTroca) => e.tipo === "vaga" ? paraVaga(e.item) : paraTroca(e.item);
 
         return painel({
             rotulo: "Trocas e substituições",
@@ -521,13 +742,12 @@
             id: "painel-trocas",
             corpo: `
                 <div class="divide-y divide-borda">
-                    ${grupo("Pedidos para você", recebidos.map(itemRecebido).join(""))}
-                    ${grupo("Avisos", recusas.map(t => itemAviso(t, "recusa")).join("") + atrasos.map(t => itemAviso(t, "atraso")).join(""))}
-                    ${grupo("Enviados por você", enviados.map(itemEnviado).join(""))}
+                    ${grupo("Recebidos", recebidos.map(e => htmlItem(e, itemVagaRecebida, itemRecebido)).join(""), recebidos.length, true)}
+                    ${grupo("Avisos", recusas.map(t => itemAviso(t, "recusa")).join("") + recusasVaga.map(itemVagaReprovada).join("") + atrasos.map(t => itemAviso(t, "atraso")).join(""))}
+                    ${grupo("Enviados", enviados.map(e => htmlItem(e, itemVagaEnviada, itemEnviado)).join(""), enviados.length, true)}
                 </div>`
         });
     }
-
     // Avisos da coordenação (do formulário do mês)
     // Chave de "visto" de um aviso (por membro, guardada no estado da comunidade)
     const chaveVisto = (formulario, indice, aviso) => `VISTO_${formulario.mes}_${indice}_${String(aviso.titulo || "").slice(0, 40)}`;
@@ -549,7 +769,7 @@
                     <div class="min-w-0 flex-1">
                         <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <span class="titulo-aviso text-sm font-semibold text-slate-900">${esc(aviso.titulo)}</span>
-                            <span class="marca-novo rounded-full bg-primaria px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-white">Novo</span>
+                            <span class="marca-novo inline-flex h-4 items-center rounded bg-primaria-50 px-1 text-[9.5px] font-semibold uppercase leading-none tracking-[0.06em] text-primaria-900 ring-1 ring-inset ring-primaria-700/20">Novo</span>
                         </p>
                         <p class="mt-1 text-[13px] leading-relaxed text-slate-700">${esc(aviso.texto)}</p>
                     </div>
@@ -762,6 +982,28 @@
     // Ações da tela
     // ------------------------------------------------------------------------
     UI.registrarAcao("detalhe-missa", alvo => abrirDetalheMissa(alvo.dataset.id));
+
+    // Ícone de troca do cartão: leva à linha do tempo exata do pedido em
+    // RECEBIDOS/ENVIADOS, rolando a página e a lista, e destaca o item por um instante.
+    UI.registrarAcao("ir-pedido", alvo => {
+        const id = alvo.dataset.pedido;
+        const vindoDoModal = Boolean(document.getElementById("modal-ativo"));
+        if (vindoDoModal) UI.fecharModal(true);
+        const item = document.getElementById(`pedido-${id}`);
+        if (!item) { UI.avisar("Não foi possível localizar este pedido."); return; }
+        const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const linha = item.querySelector(".linha-tempo") || item;
+        const irAteALinha = () => {
+            // Rola a lista interna e a página juntas, centralizando a linha do tempo
+            linha.scrollIntoView({ behavior: suave ? "smooth" : "auto", block: "center" });
+            item.classList.remove("pedido-destaque");
+            void item.offsetWidth; // reinicia a animação se o usuário clicar de novo
+            item.classList.add("pedido-destaque");
+            setTimeout(() => item.classList.remove("pedido-destaque"), 2600);
+        };
+        // Vindo do modal, espera a página destravar a rolagem
+        if (vindoDoModal) setTimeout(irAteALinha, 60); else irAteALinha();
+    });
 
     UI.registrarAcao("rolar-para", alvo => {
         const destino = document.getElementById(alvo.dataset.alvo);

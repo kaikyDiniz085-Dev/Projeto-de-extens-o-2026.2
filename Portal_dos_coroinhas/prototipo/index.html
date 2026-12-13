@@ -202,6 +202,49 @@
         .chip-filtro[aria-pressed="true"] { outline: 2px solid rgb(var(--primaria)); outline-offset: 2px; }
         .filtros-funcao[data-ativo="sim"] .chip-filtro[aria-pressed="false"] { opacity: .5; }
 
+        /* Ícone "aguardando": giro lento e contínuo (pausa durante o "pop" do clique) */
+        .icone-aguardando:not(.icone-pop) svg { animation: girar-lento 2.6s linear infinite; }
+        @keyframes girar-lento { to { transform: rotate(360deg); } }
+
+        /* Linha do tempo dos pedidos de troca: concluída, atual, recusada, futura */
+        .marcador-etapa { display: inline-flex; height: 20px; width: 20px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 9999px; border: 1.5px solid rgb(203 213 225); background: #fff; color: #fff; }
+        .trilho-etapa { height: 2px; flex: 1 1 auto; margin: 0 6px; border-radius: 2px; background: rgb(226 232 240); }
+        .texto-etapa { color: rgb(100 116 139); }
+        .etapa-troca[data-estado="feito"] .marcador-etapa { background: rgb(5 150 105); border-color: rgb(5 150 105); }
+        .etapa-troca[data-estado="feito"] .trilho-etapa { background: rgb(5 150 105 / .5); }
+        .etapa-troca[data-estado="feito"] .texto-etapa { color: rgb(4 120 87); }
+        .etapa-troca[data-estado="atual"] .marcador-etapa { background: rgb(255 251 235); border-color: rgb(217 119 6); color: rgb(180 83 9); }
+        .etapa-troca[data-estado="atual"] .marcador-etapa svg { animation: girar-lento 2.6s linear infinite; }
+        .etapa-troca[data-estado="atual"] .texto-etapa { color: rgb(180 83 9); }
+        .etapa-troca[data-estado="recusado"] .marcador-etapa { background: rgb(225 29 72); border-color: rgb(225 29 72); }
+        .etapa-troca[data-estado="recusado"] .texto-etapa { color: rgb(190 18 60); }
+        .etapa-troca:is([data-estado="cancelado"], [data-estado="ignorado"]) .marcador-etapa { background: rgb(241 245 249); color: rgb(100 116 139); }
+        .etapa-troca[data-estado="futuro"] .marcador-etapa { border-style: dashed; }
+        @media (prefers-reduced-motion: reduce) { .icone-aguardando svg, .etapa-troca .marcador-etapa svg { animation: none !important; } }
+
+        /* RECEBIDOS/ENVIADOS como recibos destacados: cada pedido é uma folha branca
+           com a borda serrilhada (zigue-zague) onde encosta no vizinho. O vão entre as
+           folhas mostra a cor de borda da comunidade. Máscaras CSS, sem imagens. */
+        .lista-recibos { background-color: rgb(var(--borda) / .8); }
+        .lista-recibos > li {
+            --dente: 10px;
+            --zz-baixo: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / var(--dente) 51% repeat-x;
+            --zz-cima: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / var(--dente) 51% repeat-x;
+            --liso-baixo: linear-gradient(#000 0 0) bottom / 100% 51% no-repeat;
+            --liso-cima: linear-gradient(#000 0 0) top / 100% 51% no-repeat;
+            background-color: #fff;
+        }
+        .lista-recibos > li + li { margin-top: 6px; }
+        .lista-recibos > li:not(:last-child) { -webkit-mask: var(--zz-baixo), var(--liso-cima); mask: var(--zz-baixo), var(--liso-cima); }
+        .lista-recibos > li + li:not(:last-child) { -webkit-mask: var(--zz-baixo), var(--zz-cima); mask: var(--zz-baixo), var(--zz-cima); }
+        .lista-recibos > li + li:last-child { -webkit-mask: var(--liso-baixo), var(--zz-cima); mask: var(--liso-baixo), var(--zz-cima); }
+
+        /* Destaque momentâneo do pedido localizado a partir do ícone de troca do cartão */
+        .pedido-destaque { animation: destacar-pedido 2.4s ease-out; }
+        .pedido-destaque .linha-tempo { animation: destacar-linha 2.4s ease-out; border-radius: 10px; }
+        @keyframes destacar-pedido { 0%, 40% { background-color: rgb(var(--primaria-50)); } 100% { background-color: #fff; } }
+        @keyframes destacar-linha { 0%, 40% { box-shadow: 0 0 0 6px rgb(var(--primaria-50)), 0 0 0 7px rgb(var(--primaria) / .35); } 100% { box-shadow: 0 0 0 6px transparent, 0 0 0 7px transparent; } }
+
         .link-topo { position: relative; }
         .link-topo::after {
             content: ""; position: absolute; left: 14px; right: 14px; bottom: -13px; height: 2px; border-radius: 2px;

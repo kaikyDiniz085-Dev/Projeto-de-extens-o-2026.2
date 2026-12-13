@@ -54,7 +54,8 @@
     function abaValidacoes(ctx) {
         const estado = ctx.estado;
         const relatorios = estado.relatorios.filter(r => r.status === "PENDENTE_VALIDACAO");
-        const trocas = estado.trocas.filter(t => t.status === "AGUARDANDO_COLEGA");
+        const trocas = estado.trocas.filter(Regras.trocaAberta);
+        const trocasCoordenacao = trocas.filter(t => t.status === "AGUARDANDO_COORDENACAO");
         const vagas = Estado.missasOrdenadas(estado)
             .filter(m => !Estado.missaJaAconteceu(m))
             .flatMap(m => m.posicoes.filter(p => p.status === "PENDENTE").map(p => ({ missa: m, posicao: p })));
@@ -81,17 +82,39 @@
         const htmlTrocas = trocas.map(troca => {
             const origem = Estado.localizarPosicao(estado, troca.posicaoOrigemId);
             const atrasada = Regras.semRespostaHaMaisDeUmaHora(troca);
+            const naCoordenacao = troca.status === "AGUARDANDO_COORDENACAO";
             return `
                 <li class="space-y-3 p-4 sm:px-5">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <span class="text-sm font-semibold text-slate-900">${esc(troca.tipo)}: ${esc(nomeDe(estado, troca.solicitanteId))} <span class="text-slate-400">→</span> ${esc(nomeDe(estado, troca.substitutoId))}</span>
-                        ${atrasada ? UI.pilula("Sem resposta (+1h)", "aviso", "relogio") : UI.pilula("Aguardando colega", "espera")}
+                        ${naCoordenacao ? UI.pilula("Aceita pelo colega", "aviso", "check") : atrasada ? UI.pilula("Sem resposta (+1h)", "aviso", "relogio") : UI.pilula("Aguardando colega", "espera")}
                     </div>
                     ${origem ? linhaMissa(origem.missa, UI.tagFuncao(origem.posicao.funcao)) : ""}
-                    <p class="text-xs text-slate-500">Pedido em ${esc(UI.dataHora(troca.criadoEm))}${troca.comentario ? ` · "${esc(troca.comentario)}"` : ""}</p>
+                    <p class="text-xs text-slate-500">Pedido em ${esc(UI.dataHora(troca.criadoEm))}${troca.comentario ? ` · <span class="font-semibold text-slate-600">Motivo:</span> ${esc(troca.comentario)}` : ""}</p>
                     <div class="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
                         <button type="button" class="btn btn-secundario btn-sm" data-acao="admin-recusar-troca" data-id="${troca.id}">Reprovar</button>
-                        <button type="button" class="btn btn-suave btn-sm" data-acao="admin-aprovar-troca" data-id="${troca.id}">Aprovar</button>
+                        ${naCoordenacao
+                            ? `<button type="button" class="btn btn-primario btn-sm" data-acao="admin-aprovar-troca" data-id="${troca.id}">${icone("check")}Aprovar</button>`
+                            : `<span class="flex items-center text-xs font-medium text-slate-500 sm:order-first sm:mr-auto">Aprovação liberada após o aceite do colega</span>`}
+                    </div>
+                </li>`;
+        }).join("");
+
+        // Pedidos de vaga aberta (Ajuste 12): só entram na escala com a aprovação da coordenação
+        const candidaturas = Regras.listaCandidaturas(estado).filter(c => c.status === "AGUARDANDO_COORDENACAO");
+        const htmlCandidaturas = candidaturas.map(c => {
+            const local = Estado.localizarPosicao(estado, c.posicaoId);
+            return `
+                <li class="space-y-3 p-4 sm:px-5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-sm font-semibold text-slate-900">${esc(nomeDe(estado, c.membroId))}${c.titularId ? ` <span class="font-normal text-slate-500">no lugar de</span> ${esc(nomeDe(estado, c.titularId))}` : ""}</span>
+                        ${UI.pilula("Aguardando coordenação", "aviso", "relogio")}
+                    </div>
+                    ${local ? linhaMissa(local.missa, UI.tagFuncao(local.posicao.funcao)) : ""}
+                    <p class="text-xs text-slate-500">Pedido em ${esc(UI.dataHora(c.criadoEm))}</p>
+                    <div class="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+                        <button type="button" class="btn btn-secundario btn-sm" data-acao="admin-reprovar-vaga" data-id="${c.id}">Reprovar</button>
+                        <button type="button" class="btn btn-primario btn-sm" data-acao="admin-aprovar-vaga" data-id="${c.id}">${icone("check")}Aprovar</button>
                     </div>
                 </li>`;
         }).join("");
@@ -108,7 +131,7 @@
         return `
             <div class="grid grid-cols-3 gap-3">
                 ${UI.indicador({ rotulo: "Chamadas", valor: relatorios.length, tom: relatorios.length ? "perigo" : "", detalhe: "Aguardando validação", iconeNome: "chamada" })}
-                ${UI.indicador({ rotulo: "Trocas", valor: trocas.length, detalhe: "Aguardando colega", iconeNome: "troca" })}
+                ${UI.indicador({ rotulo: "Pedidos", valor: trocasCoordenacao.length + candidaturas.length, tom: trocasCoordenacao.length + candidaturas.length ? "perigo" : "", detalhe: "Trocas e vagas aguardando a coordenação", iconeNome: "troca" })}
                 ${UI.indicador({ rotulo: "Vagas", valor: vagas.length, tom: vagas.length ? "perigo" : "", detalhe: "Nas próximas missas", iconeNome: "alerta" })}
             </div>
             <div class="mt-5 grid gap-5 xl:grid-cols-2 xl:items-start">
@@ -116,11 +139,16 @@
                     ${UI.secao({ titulo: "Chamadas aguardando validação", numero: relatorios.length, tomNumero: relatorios.length ? "perigo" : "neutro", semEspaco: true,
                         corpo: htmlRelatorios ? `<ul class="divide-y divide-slate-100">${htmlRelatorios}</ul>` : UI.vazio("Nenhuma chamada pendente. Entre como cerimoniário e registre uma chamada para testar.", "chamada") })}
                     ${UI.secao({ titulo: "Trocas e substituições aguardando", numero: trocas.length, semEspaco: true,
-                        descricao: "O aceite do colega efetiva a troca na hora. A coordenação pode aprovar ou reprovar pedidos pendentes.",
+                        descricao: "O colega aceita primeiro; a escala só muda depois da aprovação da coordenação. Pedidos ainda sem resposta do colega podem ser reprovados.",
                         corpo: htmlTrocas ? `<ul class="divide-y divide-slate-100">${htmlTrocas}</ul>` : UI.vazio("Nenhuma troca aguardando resposta.", "troca") })}
                 </div>
-                ${UI.secao({ titulo: "Vagas abertas nas próximas missas", numero: vagas.length, tomNumero: vagas.length ? "perigo" : "neutro", semEspaco: true,
-                    corpo: htmlVagas ? `<ul class="divide-y divide-slate-100">${htmlVagas}</ul>` : UI.vazio("Todas as posições estão preenchidas.", "sucesso") })}
+                <div class="space-y-5">
+                    ${UI.secao({ titulo: "Pedidos de vaga aguardando", numero: candidaturas.length, tomNumero: candidaturas.length ? "perigo" : "neutro", semEspaco: true,
+                        descricao: "Membros que pediram uma vaga aberta. A missa só entra na escala deles depois da aprovação.",
+                        corpo: htmlCandidaturas ? `<ul class="divide-y divide-slate-100">${htmlCandidaturas}</ul>` : UI.vazio("Nenhum pedido de vaga aguardando.", "usuario") })}
+                    ${UI.secao({ titulo: "Vagas abertas nas próximas missas", numero: vagas.length, tomNumero: vagas.length ? "perigo" : "neutro", semEspaco: true,
+                        corpo: htmlVagas ? `<ul class="divide-y divide-slate-100">${htmlVagas}</ul>` : UI.vazio("Todas as posições estão preenchidas.", "sucesso") })}
+                </div>
             </div>`;
     }
 
@@ -645,7 +673,8 @@
             const aba = renderizadores[parametros[0]] ? parametros[0] : "validacoes";
             const rotuloAba = (ABAS.find(a => a[0] === aba) || ["", ""])[1];
             const pendencias = ctx.estado.relatorios.filter(r => r.status === "PENDENTE_VALIDACAO").length +
-                ctx.estado.trocas.filter(t => t.status === "AGUARDANDO_COLEGA").length;
+                ctx.estado.trocas.filter(t => t.status === "AGUARDANDO_COORDENACAO").length +
+                Regras.listaCandidaturas(ctx.estado).filter(c => c.status === "AGUARDANDO_COORDENACAO").length;
             const abas = ABAS.map(([id, rotulo]) => `
                 <a href="#/admin/${id}" class="flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition ${id === aba ? "bg-primaria text-white shadow-sm" : "border border-slate-200 bg-white text-slate-600 hover:text-slate-900"}" ${id === aba ? 'aria-current="page"' : ""}>
                     ${esc(rotulo)}${id === "validacoes" && pendencias ? `<span class="rounded-full px-1.5 text-[10px] font-bold ${id === aba ? "bg-white/20" : "bg-rose-600 text-white"}">${pendencias}</span>` : ""}
@@ -718,11 +747,19 @@
     });
 
     UI.registrarAcao("admin-aprovar-troca", alvo => {
-        executar(ctx => Regras.aceitarTroca(ctx.estado, alvo.dataset.id, ctx.membro.id));
+        executar(ctx => Regras.aprovarTrocaCoordenacao(ctx.estado, alvo.dataset.id, ctx.membro.id));
     });
 
     UI.registrarAcao("admin-recusar-troca", alvo => {
-        executar(ctx => Regras.recusarTroca(ctx.estado, alvo.dataset.id, ctx.membro.id, "Reprovada pela coordenação"));
+        executar(ctx => Regras.reprovarTrocaCoordenacao(ctx.estado, alvo.dataset.id, ctx.membro.id, "Reprovada pela coordenação"));
+    });
+
+    UI.registrarAcao("admin-aprovar-vaga", alvo => {
+        executar(ctx => Regras.aprovarCandidatura(ctx.estado, alvo.dataset.id, ctx.membro.id));
+    });
+
+    UI.registrarAcao("admin-reprovar-vaga", alvo => {
+        executar(ctx => Regras.reprovarCandidatura(ctx.estado, alvo.dataset.id, ctx.membro.id, "Reprovada pela coordenação"));
     });
 
     UI.registrarAcao("abrir-designar", alvo => {

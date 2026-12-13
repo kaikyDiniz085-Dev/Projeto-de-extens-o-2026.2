@@ -115,6 +115,7 @@
     // ------------------------------------------------------------------------
     const ROTULO_STATUS = {
         AGUARDANDO_COLEGA: "Aguardando colega",
+        AGUARDANDO_COORDENACAO: "Aguardando coordenação",
         APROVADO: "Aprovada",
         REPROVADO: "Recusada",
         CANCELADO_POR_ACEITE: "Cancelada (outro aceitou)"
@@ -144,7 +145,7 @@
                     ${kpi("Faltas informadas", estado.faltas.filter(f => f.tipo === "INFORMADA").length)}
                     ${kpi("Faltas confirmadas", estado.faltas.filter(f => f.tipo === "CONFIRMADA").length)}
                     ${kpi("Trocas aprovadas", estado.trocas.filter(t => t.status === "APROVADO").length)}
-                    ${kpi("Trocas pendentes", estado.trocas.filter(t => t.status === "AGUARDANDO_COLEGA").length)}
+                    ${kpi("Trocas pendentes", estado.trocas.filter(Regras.trocaAberta).length)}
                 </div>
                 <h2 class="mb-1.5 mt-4 text-[12px] font-bold uppercase text-primaria">Resumo nominal</h2>
                 ${resumo.length ? tabela(["Membro", "Faltas informadas", "Faltas confirmadas", "Trocas pedidas", "Assumiu"],

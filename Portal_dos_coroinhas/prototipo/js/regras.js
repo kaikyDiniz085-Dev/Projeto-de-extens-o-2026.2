@@ -82,7 +82,83 @@
         local.posicao.detalhe = titular
             ? `Assumida por ${nome(membro)} no lugar de ${nome(titular)}`
             : `Assumida por ${nome(membro)}`;
+        // Pedidos de outros membros para a mesma vaga deixam de valer
+        listaCandidaturas(estado).forEach(c => {
+            if (c.posicaoId === posicaoId && c.status === "AGUARDANDO_COORDENACAO") {
+                c.status = "CANCELADO_VAGA_PREENCHIDA";
+                c.decididoEm = Estado.agora();
+            }
+        });
         return sucesso("Vaga assumida. Ela já aparece no painel.");
+    }
+
+    // ------------------------------------------------------------------------
+    // Candidatura a vaga aberta (Ajuste 12): o membro pede a vaga e a escala
+    // só muda quando a coordenação aprova. Vários membros podem pedir a mesma
+    // vaga; ao aprovar um, os demais pedidos são encerrados.
+    // A designação direta feita pela coordenação continua usando assumirVaga.
+    // ------------------------------------------------------------------------
+    function listaCandidaturas(estado) {
+        if (!Array.isArray(estado.candidaturas)) estado.candidaturas = [];
+        return estado.candidaturas;
+    }
+
+    function candidaturaPendente(estado, posicaoId, membroId) {
+        return listaCandidaturas(estado).find(c => c.posicaoId === posicaoId && c.membroId === membroId &&
+            c.status === "AGUARDANDO_COORDENACAO") || null;
+    }
+
+    function candidatarVaga(estado, posicaoId, membro) {
+        const local = Estado.localizarPosicao(estado, posicaoId);
+        if (!local) return falha("Vaga não encontrada.");
+        if (!membro) return falha("Selecione o membro.");
+        const verificacao = podeAssumir(estado, local, membro);
+        if (!verificacao.ok) return verificacao;
+        if (candidaturaPendente(estado, posicaoId, membro.id)) return falha("Você já pediu esta vaga. Aguarde a coordenação.");
+
+        listaCandidaturas(estado).push({
+            id: Estado.novoId(estado, "vaga"),
+            posicaoId,
+            membroId: membro.id,
+            titularId: local.posicao.membroId || null,
+            status: "AGUARDANDO_COORDENACAO",
+            criadoEm: Estado.agora(),
+            decididoPorId: null,
+            decididoEm: null
+        });
+        return sucesso("Pedido enviado. A vaga será sua depois da aprovação da coordenação.");
+    }
+
+    function aprovarCandidatura(estado, candidaturaId, coordenadorId) {
+        const candidatura = listaCandidaturas(estado).find(c => c.id === candidaturaId);
+        if (!candidatura || candidatura.status !== "AGUARDANDO_COORDENACAO") return falha("Este pedido não está aguardando a coordenação.");
+        const membro = Estado.buscarMembro(estado, candidatura.membroId);
+        const resultado = assumirVaga(estado, candidatura.posicaoId, membro);
+        if (!resultado.ok) return resultado;
+        candidatura.status = "APROVADO";
+        candidatura.decididoPorId = coordenadorId;
+        candidatura.decididoEm = Estado.agora();
+        // Pedidos de troca ainda abertos do titular antigo para esta missa perdem o sentido
+        estado.trocas.forEach(t => {
+            if (t.posicaoOrigemId === candidatura.posicaoId && trocaAberta(t)) {
+                t.status = "REPROVADO";
+                t.etapaRecusa = "COORDENACAO";
+                t.decididoPorId = coordenadorId;
+                t.decididoEm = Estado.agora();
+                t.motivoRecusa = "A vaga foi assumida por outro membro";
+            }
+        });
+        return sucesso(`Vaga aprovada. A missa já está na escala de ${nome(membro)}.`);
+    }
+
+    function reprovarCandidatura(estado, candidaturaId, coordenadorId, motivo) {
+        const candidatura = listaCandidaturas(estado).find(c => c.id === candidaturaId);
+        if (!candidatura || candidatura.status !== "AGUARDANDO_COORDENACAO") return falha("Este pedido não está mais pendente.");
+        candidatura.status = "REPROVADO";
+        candidatura.decididoPorId = coordenadorId;
+        candidatura.decididoEm = Estado.agora();
+        candidatura.motivoRecusa = String(motivo || "Reprovada pela coordenação").trim();
+        return sucesso("Pedido de vaga reprovado.");
     }
 
     function vagasCompativeis(estado, membro) {
@@ -96,11 +172,18 @@
 
     // ------------------------------------------------------------------------
     // Trocas e substituições
-    // Regras do portal atual: só dentro do mesmo grupo (coroinha com coroinha,
-    // cerimoniário com cerimoniário); coordenação exclusiva não participa;
-    // o aceite do colega efetiva a troca na hora e cancela os outros pedidos
-    // da mesma missa; a coordenação pode aprovar ou reprovar pedidos pendentes.
+    // Regras: só dentro do mesmo grupo (coroinha com coroinha, cerimoniário
+    // com cerimoniário); coordenação exclusiva não participa.
+    // Fluxo em duas etapas (Ajuste 11, decisão do usuário):
+    //   1) o colega aceita ou recusa (AGUARDANDO_COLEGA);
+    //   2) a coordenação aprova ou reprova (AGUARDANDO_COORDENACAO).
+    // A escala só muda quando a coordenação aprova. O aceite do colega
+    // cancela os outros pedidos do mesmo solicitante para a mesma missa.
+    // A coordenação pode reprovar um pedido em qualquer etapa pendente.
     // ------------------------------------------------------------------------
+    const STATUS_TROCA_ABERTA = ["AGUARDANDO_COLEGA", "AGUARDANDO_COORDENACAO"];
+    const trocaAberta = troca => STATUS_TROCA_ABERTA.includes(troca.status);
+
     function colegasCompativeis(estado, membro) {
         const grupo = Estado.grupoLiturgico(membro.papel);
         if (!grupo) return [];
@@ -123,6 +206,8 @@
         if (!origem || origem.posicao.membroId !== solicitante.id) return falha("A missa de origem não está mais com você.");
         if (dados.tipo === "Troca" && !dados.posicaoDestinoId) return falha("Escolha a missa do colega que você assumirá.");
 
+        const emCoordenacao = estado.trocas.some(t => t.status === "AGUARDANDO_COORDENACAO" && t.posicaoOrigemId === dados.posicaoOrigemId);
+        if (emCoordenacao) return falha("Esta missa já tem um pedido aceito pelo colega aguardando a coordenação.");
         const duplicada = estado.trocas.some(t => t.status === "AGUARDANDO_COLEGA" &&
             t.solicitanteId === solicitante.id && t.substitutoId === substituto.id &&
             t.posicaoOrigemId === dados.posicaoOrigemId);
@@ -138,61 +223,111 @@
             comentario: (dados.comentario || "").trim(),
             status: "AGUARDANDO_COLEGA",
             criadoEm: Estado.agora(),
+            colegaRespondeuEm: null,
+            etapaRecusa: null,
             decididoPorId: null,
             decididoEm: null
         });
         return sucesso(`Pedido enviado para ${nome(substituto)}.`);
     }
 
+    // Confere se as missas envolvidas continuam com as mesmas pessoas
+    function validarTitulares(estado, troca) {
+        const origem = Estado.localizarPosicao(estado, troca.posicaoOrigemId);
+        if (!origem || origem.posicao.membroId !== troca.solicitanteId) return falha("A missa de origem mudou de titular.");
+        const solicitante = Estado.buscarMembro(estado, troca.solicitanteId);
+        const substituto = Estado.buscarMembro(estado, troca.substitutoId);
+        if (!solicitante || !substituto || Estado.grupoLiturgico(solicitante.papel) !== Estado.grupoLiturgico(substituto.papel)) {
+            return falha("Os perfis litúrgicos não são compatíveis para esta troca.");
+        }
+        let destino = null;
+        if (troca.tipo === "Troca") {
+            destino = Estado.localizarPosicao(estado, troca.posicaoDestinoId);
+            if (!destino || destino.posicao.membroId !== troca.substitutoId) return falha("A missa do colega mudou de titular.");
+        }
+        return { ok: true, origem, destino, solicitante, substituto };
+    }
+
+    // Etapa 1: o colega aceita. A escala ainda não muda.
     function aceitarTroca(estado, trocaId, decididoPorId) {
         const troca = estado.trocas.find(t => t.id === trocaId);
         if (troca && troca.status === "CANCELADO_POR_ACEITE") return falha("Outro colega já aceitou esta solicitação antes de você.");
         if (!troca || troca.status !== "AGUARDANDO_COLEGA") return falha("Este pedido não está mais aguardando resposta.");
-        const origem = Estado.localizarPosicao(estado, troca.posicaoOrigemId);
-        if (!origem || origem.posicao.membroId !== troca.solicitanteId) return falha("A missa de origem mudou de titular. Pedido cancelado.");
+        const verificacao = validarTitulares(estado, troca);
+        if (!verificacao.ok) return verificacao;
 
-        const solicitante = Estado.buscarMembro(estado, troca.solicitanteId);
-        const substituto = Estado.buscarMembro(estado, troca.substitutoId);
-        if (Estado.grupoLiturgico(solicitante.papel) !== Estado.grupoLiturgico(substituto.papel)) {
-            return falha("Os perfis litúrgicos não são compatíveis para esta troca.");
-        }
-
-        if (troca.tipo === "Troca") {
-            const destino = Estado.localizarPosicao(estado, troca.posicaoDestinoId);
-            if (!destino || destino.posicao.membroId !== troca.substitutoId) return falha("A missa do colega mudou de titular.");
-            destino.posicao.membroId = solicitante.id;
-            destino.posicao.status = "CONFIRMADO";
-            destino.posicao.detalhe = `Nova missa assumida em troca com ${nome(substituto)}`;
-        }
-        origem.posicao.membroId = substituto.id;
-        origem.posicao.status = "CONFIRMADO";
-        origem.posicao.detalhe = `Assumida no lugar de ${nome(solicitante)}`;
-
-        troca.status = "APROVADO";
-        troca.decididoPorId = decididoPorId;
-        troca.decididoEm = Estado.agora();
+        troca.status = "AGUARDANDO_COORDENACAO";
+        troca.colegaRespondeuEm = Estado.agora();
 
         // Outros pedidos do mesmo solicitante para a mesma missa são cancelados.
         estado.trocas.forEach(outra => {
             if (outra.id !== troca.id && outra.status === "AGUARDANDO_COLEGA" &&
                 outra.solicitanteId === troca.solicitanteId && outra.posicaoOrigemId === troca.posicaoOrigemId) {
                 outra.status = "CANCELADO_POR_ACEITE";
-                outra.comentario = `Cancelada automaticamente pois ${nome(substituto)} já aceitou assumir esta missa.`;
+                // O motivo escrito pelo solicitante é preservado; o cancelamento fica em campo próprio
+                outra.motivoCancelamento = `Cancelada automaticamente pois ${nome(verificacao.substituto)} já aceitou assumir esta missa.`;
             }
         });
-        return sucesso("Pedido aceito. A escala foi atualizada.");
+        return sucesso("Pedido aceito. Agora ele aguarda a aprovação da coordenação.");
     }
 
+    // Etapa 1: o colega recusa.
     function recusarTroca(estado, trocaId, decididoPorId, motivo) {
         const troca = estado.trocas.find(t => t.id === trocaId);
         if (!troca || troca.status !== "AGUARDANDO_COLEGA") return falha("Este pedido não está mais aguardando resposta.");
         troca.status = "REPROVADO";
+        troca.etapaRecusa = "COLEGA";
+        troca.colegaRespondeuEm = Estado.agora();
         troca.decididoPorId = decididoPorId;
         troca.decididoEm = Estado.agora();
         if (motivo) troca.motivoRecusa = String(motivo).trim();
         return sucesso("Pedido recusado.");
     }
 
+    // Etapa 2: a coordenação aprova e a escala é atualizada.
+    function aprovarTrocaCoordenacao(estado, trocaId, coordenadorId) {
+        const troca = estado.trocas.find(t => t.id === trocaId);
+        if (!troca || troca.status !== "AGUARDANDO_COORDENACAO") return falha("Este pedido não está aguardando a coordenação.");
+        const verificacao = validarTitulares(estado, troca);
+        if (!verificacao.ok) return verificacao;
+        const { origem, destino, solicitante, substituto } = verificacao;
+
+        if (destino) {
+            destino.posicao.membroId = solicitante.id;
+            destino.posicao.status = "CONFIRMADO";
+            destino.posicao.detalhe = `Nova missa assumida em troca com ${nome(substituto)}`;
+        }
+        // Se o solicitante já tinha informado falta nesta missa, a vaga fica coberta.
+        const falta = estado.faltas.find(f => f.posicaoId === origem.posicao.id && f.tipo === "INFORMADA" && !f.assumidoPorId);
+        if (origem.posicao.status === "PENDENTE" && falta) falta.assumidoPorId = substituto.id;
+        origem.posicao.membroId = substituto.id;
+        origem.posicao.status = "CONFIRMADO";
+        origem.posicao.detalhe = `Assumida no lugar de ${nome(solicitante)}`;
+
+        troca.status = "APROVADO";
+        troca.decididoPorId = coordenadorId;
+        troca.decididoEm = Estado.agora();
+        // Se a missa era uma vaga aberta, os pedidos de vaga pendentes deixam de valer
+        listaCandidaturas(estado).forEach(c => {
+            if (c.posicaoId === origem.posicao.id && c.status === "AGUARDANDO_COORDENACAO") {
+                c.status = "CANCELADO_VAGA_PREENCHIDA";
+                c.decididoEm = Estado.agora();
+            }
+        });
+        return sucesso("Troca aprovada. A escala foi atualizada.");
+    }
+
+    // A coordenação reprova (pedido ainda com o colega ou já aceito por ele).
+    function reprovarTrocaCoordenacao(estado, trocaId, coordenadorId, motivo) {
+        const troca = estado.trocas.find(t => t.id === trocaId);
+        if (!troca || !trocaAberta(troca)) return falha("Este pedido não está mais pendente.");
+        troca.status = "REPROVADO";
+        troca.etapaRecusa = "COORDENACAO";
+        troca.decididoPorId = coordenadorId;
+        troca.decididoEm = Estado.agora();
+        troca.motivoRecusa = String(motivo || "Reprovada pela coordenação").trim();
+        return sucesso("Pedido reprovado.");
+    }
     // Pedido aguardando resposta há mais de 1 hora (aviso ao remetente).
     function semRespostaHaMaisDeUmaHora(troca) {
         if (troca.status !== "AGUARDANDO_COLEGA") return false;
@@ -587,11 +722,19 @@
         informarFalta,
         podeAssumir,
         assumirVaga,
+        candidatarVaga,
+        candidaturaPendente,
+        aprovarCandidatura,
+        reprovarCandidatura,
+        listaCandidaturas,
         vagasCompativeis,
         colegasCompativeis,
         criarTroca,
         aceitarTroca,
         recusarTroca,
+        aprovarTrocaCoordenacao,
+        reprovarTrocaCoordenacao,
+        trocaAberta,
         semRespostaHaMaisDeUmaHora,
         prazoAberto,
         respostaDoMembro,

@@ -66,7 +66,10 @@
         imagem: "image-plus",
         ficha: "id-card",
         lapis: "pencil",
-        mao: "hand"
+        mao: "hand",
+        carregando: "loader-circle",
+        xCirculo: "circle-x",
+        repetir: "repeat"
     };
 
     function icone(nome, classe = "h-4 w-4") {
@@ -202,7 +205,8 @@
         FALTA_CONFIRMADA: ["perigo", "Falta confirmada"],
         PRESENCA_VALIDADA: ["ok", "Presença validada"],
         AGUARDANDO_COLEGA: ["espera", "Aguardando colega"],
-        APROVADO: ["ok", "Aceita"],
+        AGUARDANDO_COORDENACAO: ["aviso", "Aguardando coordenação"],
+        APROVADO: ["ok", "Aprovada"],
         REPROVADO: ["perigo", "Recusada"],
         CANCELADO_POR_ACEITE: ["neutro", "Cancelada"],
         PENDENTE_VALIDACAO: ["espera", "Aguardando validação"],

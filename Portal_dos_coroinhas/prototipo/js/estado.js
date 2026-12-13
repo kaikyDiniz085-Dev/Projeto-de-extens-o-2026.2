@@ -1,7 +1,10 @@
 // ============================================================================
 // ESTADO, SESSÃO E PERMISSÕES
-// O estado de cada comunidade fica salvo separadamente no sessionStorage do
-// navegador, para que as ações feitas na apresentação sobrevivam a um F5.
+// O estado de cada comunidade fica salvo separadamente no localStorage do
+// navegador (Ajuste 12): todas as abas enxergam os mesmos dados, então dá para
+// abrir o coroinha numa aba e a coordenação em outra e ver a aprovação chegar.
+// A sessão (quem está logado) continua por aba, no sessionStorage.
+// "Restaurar dados" volta tudo ao estado inicial.
 // ============================================================================
 (function () {
     "use strict";
@@ -29,6 +32,7 @@
             formulario: base.formulario,
             folha: base.folha,
             trocas: base.trocas || [],
+            candidaturas: [],
             relatorios: [],
             faltas: [],
             avisosDispensados: {},
@@ -44,7 +48,7 @@
         if (cacheEstados[comunidadeId]) return cacheEstados[comunidadeId];
         let estado = null;
         try {
-            const salvo = sessionStorage.getItem(prefixoEstado(comunidadeId));
+            const salvo = localStorage.getItem(prefixoEstado(comunidadeId));
             if (salvo) estado = JSON.parse(salvo);
             if (estado && estado.versao !== VERSAO_ESTADO) estado = null;
         } catch (erro) {
@@ -56,16 +60,24 @@
 
     function salvarEstado(comunidadeId) {
         try {
-            sessionStorage.setItem(prefixoEstado(comunidadeId), JSON.stringify(obterEstado(comunidadeId)));
+            localStorage.setItem(prefixoEstado(comunidadeId), JSON.stringify(obterEstado(comunidadeId)));
         } catch (erro) {
             // Sem armazenamento disponível (ex.: modo restrito): segue só em memória.
         }
     }
 
+    // Outra aba salvou: descarta a cópia em memória e redesenha a tela atual
+    window.addEventListener("storage", evento => {
+        if (!evento.key || !evento.key.startsWith("prototipo:estado:")) return;
+        const comunidadeId = evento.key.slice("prototipo:estado:".length);
+        delete cacheEstados[comunidadeId];
+        if (obterSessao() && window.App && typeof window.App.atualizar === "function") window.App.atualizar();
+    });
+
     function restaurarDados() {
         Object.keys(window.COMUNIDADES).forEach(id => {
             delete cacheEstados[id];
-            sessionStorage.removeItem(prefixoEstado(id));
+            try { localStorage.removeItem(prefixoEstado(id)); sessionStorage.removeItem(prefixoEstado(id)); } catch (erro) { /* sem armazenamento */ }
         });
         try {
             Object.keys(localStorage)

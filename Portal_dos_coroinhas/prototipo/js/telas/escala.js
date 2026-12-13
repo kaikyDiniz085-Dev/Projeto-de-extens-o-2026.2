@@ -24,7 +24,10 @@
 
         if (vaga && ctx.serveAltar && !Estado.missaJaAconteceu(missa)) {
             const verificacao = Regras.podeAssumir(ctx.estado, { missa, posicao }, ctx.membro);
-            if (verificacao.ok) {
+            if (Regras.candidaturaPendente(ctx.estado, posicao.id, ctx.membro.id)) {
+                // Pedido de vaga enviado: só o ícone de espera (rótulo acessível no title)
+                complemento = `<span class="interativo icone-aguardando inline-flex items-center text-amber-600" role="img" aria-label="Aguardando aprovação da coordenação" title="Aguardando aprovação da coordenação" data-isolar-clique>${icone("carregando", "h-[22px] w-[22px]")}</span>`;
+            } else if (verificacao.ok) {
                 complemento = `<button type="button" class="btn btn-suave btn-sm" data-acao="assumir-vaga" data-id="${posicao.id}">Assumir</button>`;
             }
         }
@@ -185,15 +188,17 @@
                             </div>
                         </div>
                         ${titular ? `<p class="text-sm text-slate-600">Você ficará no lugar de <strong class="font-semibold text-slate-900">${esc(nomeExibicao(titular.nome))}</strong>.</p>` : ""}
+                        <p class="text-[13px] leading-relaxed text-slate-600">O pedido vai para a coordenação. A missa entra na sua escala depois da aprovação.</p>
                     </div>`,
             rodape: `<button type="button" class="btn btn-secundario" data-acao="fechar-modal">Cancelar</button>
-                     <button type="button" class="btn btn-primario" data-acao="confirmar-assumir" data-id="${local.posicao.id}">Assumir vaga</button>`
+                     <button type="button" class="btn btn-primario" data-acao="confirmar-assumir" data-id="${local.posicao.id}">${icone("enviar")}Pedir a vaga</button>`
         });
     });
 
+    // Ajuste 12: pedir a vaga cria um pedido que a coordenação aprova ou reprova
     UI.registrarAcao("confirmar-assumir", alvo => {
         const ctx = Estado.obterContexto();
-        const resultado = Regras.assumirVaga(ctx.estado, alvo.dataset.id, ctx.membro);
+        const resultado = Regras.candidatarVaga(ctx.estado, alvo.dataset.id, ctx.membro);
         if (resultado.ok) ctx.salvar();
         UI.fecharModal();
         UI.avisar(resultado.mensagem);
