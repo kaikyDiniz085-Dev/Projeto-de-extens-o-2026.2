@@ -123,6 +123,85 @@
             backdrop-filter: blur(14px) saturate(160%);
             box-shadow: 0 -1px 0 rgba(15, 23, 42, .06), 0 -8px 20px -14px rgba(15, 23, 42, .3);
         }
+        /* Rolagem interna discreta (avisos e missas realizadas) */
+        .rolagem-fina { scrollbar-width: thin; scrollbar-color: rgb(203 213 225) transparent; }
+        .rolagem-fina::-webkit-scrollbar { width: 8px; }
+        .rolagem-fina::-webkit-scrollbar-track { background: transparent; }
+        .rolagem-fina::-webkit-scrollbar-thumb { background: rgb(203 213 225); border-radius: 999px; border: 2px solid #fff; }
+        .rolagem-fina::-webkit-scrollbar-thumb:hover { background: rgb(148 163 184); }
+
+        /* Ícones interativos dos cartões: micro-movimento no hover, "pop" no clique */
+        #tela-inicio .superficie :is(button, a) svg, .interativo svg {
+            transition: transform .22s cubic-bezier(.34, 1.56, .64, 1);
+        }
+        @media (hover: hover) {
+            #tela-inicio .superficie :is(button, a):hover svg, .interativo:hover svg { transform: scale(1.14) rotate(-5deg); }
+        }
+        .icone-pop svg { animation: icone-pop .34s cubic-bezier(.34, 1.56, .64, 1); }
+        @keyframes icone-pop {
+            0% { transform: scale(1); }
+            35% { transform: scale(.8); }
+            70% { transform: scale(1.2); }
+            100% { transform: scale(1); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #tela-inicio .superficie :is(button, a) svg, .interativo svg, .icone-pop svg { transition: none; animation: none; transform: none !important; }
+        }
+
+        /* Avisos da coordenação: "novo" x "visto" */
+        [data-visto] { transition: background-color .25s ease; }
+        [data-visto="nao"] { background-color: rgb(var(--primaria-50) / .55); }
+        [data-visto="sim"] .marca-novo { display: none; }
+        [data-visto="sim"] .titulo-aviso { color: rgb(51 65 85); font-weight: 500; }
+        .botao-visto {
+            background: #fff; color: rgb(100 116 139);
+            box-shadow: inset 0 0 0 1.5px rgb(203 213 225);
+            transition: background-color .2s ease, color .2s ease, box-shadow .2s ease;
+        }
+        .botao-visto:hover { color: rgb(5 150 105); box-shadow: inset 0 0 0 1.5px rgb(52 211 153); }
+        [data-visto="sim"] .botao-visto { background: rgb(5 150 105); color: #fff; box-shadow: none; }
+        [data-visto="sim"] .botao-visto:hover { background: rgb(4 120 87); color: #fff; }
+
+        /* "Preencher": pílula fina, fundo tênue na cor da comunidade; preenche no hover */
+        .botao-preencher {
+            background-color: rgb(var(--primaria-50));
+            color: rgb(var(--primaria-900));
+            box-shadow: inset 0 0 0 1px rgb(var(--primaria-700) / .28);
+            transition: background-color .18s ease, color .18s ease, transform .18s ease;
+        }
+        .group:hover .botao-preencher { background-color: rgb(var(--primaria)); color: #fff; }
+        .group:active .botao-preencher { transform: scale(.95); }
+
+        /* Carteira de missas no celular: sem barra visível e com a dica da mão */
+        .sem-barra { scrollbar-width: none; }
+        .sem-barra::-webkit-scrollbar { display: none; }
+        /* Mão: gesto de arrastar para a esquerda (avançar); no fim da carteira,
+           o gesto inverte para a direita (voltar aos cartões anteriores) */
+        .mao-deslize { display: inline-flex; }
+        .mao-deslize svg { animation: mao-avancar 1.7s ease-in-out infinite; }
+        .mao-deslize.mao-voltar svg { animation-name: mao-voltar; }
+        @keyframes mao-avancar {
+            0% { transform: translateX(8px) rotate(4deg); opacity: 0; }
+            15% { opacity: 1; }
+            65% { transform: translateX(-8px) rotate(-8deg); opacity: 1; }
+            100% { transform: translateX(-8px) rotate(-8deg); opacity: 0; }
+        }
+        @keyframes mao-voltar {
+            0% { transform: translateX(-8px) rotate(-4deg); opacity: 0; }
+            15% { opacity: 1; }
+            65% { transform: translateX(8px) rotate(8deg); opacity: 1; }
+            100% { transform: translateX(8px) rotate(8deg); opacity: 0; }
+        }
+        @media (prefers-reduced-motion: reduce) { .mao-deslize svg { animation: none; } }
+
+        /* Histórico: zebrado uniforme e filtro por função */
+        #lista-historico > li { background-color: #fff; }
+        #lista-historico > li.zebra-escura { background-color: rgb(var(--fundo)); }
+        .chip-filtro { cursor: pointer; }
+        .chip-filtro:hover { filter: brightness(.97); }
+        .chip-filtro[aria-pressed="true"] { outline: 2px solid rgb(var(--primaria)); outline-offset: 2px; }
+        .filtros-funcao[data-ativo="sim"] .chip-filtro[aria-pressed="false"] { opacity: .5; }
+
         .link-topo { position: relative; }
         .link-topo::after {
             content: ""; position: absolute; left: 14px; right: 14px; bottom: -13px; height: 2px; border-radius: 2px;
@@ -289,6 +368,7 @@
 
     <!-- Núcleo -->
     <script src="js/ui.js"></script>
+    <script src="js/interacao.js"></script>
     <script src="js/estado.js"></script>
     <script src="js/regras.js"></script>
 

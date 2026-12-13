@@ -126,11 +126,12 @@
         return `
             <header class="topo-vidro sticky top-0 z-30">
                 <!-- Celular -->
-                <div class="flex h-14 items-center gap-3 px-4 lg:hidden">
+                <div class="flex h-14 items-center gap-2 px-4 lg:hidden">
                     <div class="min-w-0 flex-1">${htmlMarca(ctx, "h-9 w-9")}</div>
                     <button type="button" class="flex min-h-[44px] items-center rounded-full p-0.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-95" data-acao="abrir-perfil" aria-label="Abrir meu perfil">
                         ${UI.avatar(ctx.membro.nome, "h-9 w-9 text-xs ring-2 ring-white/40", foto)}
                     </button>
+                    <button type="button" class="-mr-1.5 inline-flex h-11 w-11 items-center justify-center rounded-lg text-white/85 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-95" data-acao="sair" aria-label="Sair" title="Sair">${icone("sair", "h-5 w-5")}</button>
                 </div>
                 <!-- Desktop -->
                 <div class="mx-auto hidden h-16 max-w-7xl items-center gap-4 px-6 lg:flex xl:gap-6 xl:px-8">

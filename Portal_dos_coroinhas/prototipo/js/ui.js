@@ -65,7 +65,8 @@
         escola: "graduation-cap",
         imagem: "image-plus",
         ficha: "id-card",
-        lapis: "pencil"
+        lapis: "pencil",
+        mao: "hand"
     };
 
     function icone(nome, classe = "h-4 w-4") {
