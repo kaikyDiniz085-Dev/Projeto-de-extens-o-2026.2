@@ -103,7 +103,7 @@
     // aberta assumida. pedidoId aponta o item da linha do tempo em RECEBIDOS/ENVIADOS
     // (null quando a coordenação designou direto e não há pedido para mostrar).
     function origemCobertura(ctx, posicao) {
-        if (posicao.status !== "CONFIRMADO" || !posicao.membroId) return null;
+        if (!["CONFIRMADO", "PRESENCA_VALIDADA"].includes(posicao.status) || !posicao.membroId) return null;
         const aprovadas = ctx.estado.trocas.filter(t => t.status === "APROVADO" &&
             ((t.posicaoOrigemId === posicao.id && t.substitutoId === posicao.membroId) ||
              (t.posicaoDestinoId === posicao.id && t.solicitanteId === posicao.membroId)));
@@ -138,13 +138,14 @@
 
     // Estados exibidos só como ícones interativos (sem texto visível; o
     // rótulo fica no aria-label e no title)
-    function iconeEstado(nomeIcone, rotulo, cor, extra = "", tamanho = "h-[22px] w-[22px]") {
-        return `<span class="interativo inline-flex shrink-0 cursor-default items-center justify-center ${cor} ${extra}" role="img" aria-label="${esc(rotulo)}" title="${esc(rotulo)}" data-isolar-clique>${icone(nomeIcone, tamanho)}</span>`;
+    // isolar = false: o clique no ícone segue para a fileira (ex.: abre os detalhes)
+    function iconeEstado(nomeIcone, rotulo, cor, extra = "", tamanho = "h-[22px] w-[22px]", isolar = true) {
+        return `<span class="interativo inline-flex shrink-0 ${isolar ? "cursor-default" : "cursor-pointer"} items-center justify-center ${cor} ${extra}" role="img" aria-label="${esc(rotulo)}" title="${esc(rotulo)}" ${isolar ? "data-isolar-clique" : ""}>${icone(nomeIcone, tamanho)}</span>`;
     }
 
     // "Confirmado" é exibido só como símbolo verde (com rótulo acessível)
-    function iconeConfirmado(rotulo = "Confirmado", tamanho = "h-[22px] w-[22px]") {
-        return iconeEstado("sucesso", rotulo, "text-emerald-600", "", tamanho);
+    function iconeConfirmado(rotulo = "Confirmado", tamanho = "h-[22px] w-[22px]", isolar = true, extra = "") {
+        return iconeEstado("sucesso", rotulo, "text-emerald-600", extra, tamanho, isolar);
     }
 
     function iconesSituacao(ctx, posicao) {
@@ -195,6 +196,8 @@
             const membro = Estado.buscarMembro(ctx.estado, p.membroId);
             const destaque = p.membroId === posicao.membroId;
             const rotuloDestaque = p.membroId === ctx.membro.id ? "Você" : "Este membro";
+            // Troca, substituição ou vaga assumida nesta posição
+            const cobertura = origemCobertura(ctx, p);
             return `
                 <li class="grid grid-cols-[84px_minmax(0,1fr)_auto] items-center gap-3 px-3.5 py-2.5 ${destaque ? "bg-primaria-50/70" : ""}">
                     <span>${chipFuncao(p.funcao)}</span>
@@ -203,6 +206,7 @@
                         <span class="truncate text-sm ${p.status === "PENDENTE" ? "text-slate-600 line-through" : "font-medium text-slate-900"}">${esc(membro ? nomeExibicao(membro.nome) : "Sem titular")}</span>
                     </span>
                     <span class="flex items-center gap-1.5">
+                        ${cobertura ? iconeEstado("troca", cobertura.rotulo, "text-primaria", "estado-troca", "h-4 w-4") : ""}
                         ${destaque ? `<span class="marca-voce inline-flex h-4 items-center rounded bg-primaria-50 px-1 text-[9.5px] font-semibold uppercase leading-none tracking-[0.06em] text-primaria-900 ring-1 ring-inset ring-primaria-700/20">${rotuloDestaque}</span>` : ""}
                         ${p.status !== "CONFIRMADO" ? statusHistoricoCor(missa, p) : ""}
                     </span>
@@ -221,11 +225,10 @@
             : agir
                 ? `<button type="button" class="btn btn-secundario" data-acao="fechar-modal">Fechar</button>
                    <button type="button" class="btn btn-primario" data-acao="${acaoSolicitar}" data-id="${posicao.id}">${icone("enviar")}Solicitar</button>`
-                : `${realizada ? `<span class="flex items-center text-[13px] font-medium text-slate-700 sm:mr-auto">Missa já realizada</span>` : ""}
-                   <button type="button" class="btn btn-secundario" data-acao="fechar-modal">Fechar</button>`;
+                : `<button type="button" class="btn btn-secundario" data-acao="fechar-modal">Fechar</button>`;
 
         UI.abrirModal({
-            titulo: realizada ? "Escala realizada" : "Detalhes da missa",
+            titulo: "Detalhes da missa",
             largura: "max-w-lg",
             corpo: `
                 <div class="space-y-5">
@@ -239,6 +242,10 @@
                             <p class="text-[13px] font-semibold text-slate-700">${esc(UI.diaDaSemana(missa.data))}, ${esc(UI.dataCurta(missa.data))} · ${esc(missa.turno)}</p>
                             <p class="font-mono text-[26px] font-semibold leading-tight tabular-nums text-slate-900">${esc(missa.horario)}</p>
                             <h3 class="mt-1 text-[16px] font-bold leading-snug text-slate-900">${esc(titulo(missa))}</h3>
+                            <p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-slate-700">
+                                <span class="inline-flex min-w-0 items-center gap-1">${icone("mapa", "h-3.5 w-3.5 shrink-0")}Comunidade ${esc(ctx.comunidade.nome)}</span>
+                                ${realizada ? UI.pilula("Realizada", "neutro", "check") : ""}
+                            </p>
                         </div>
                     </header>
 
@@ -478,13 +485,16 @@
                 </button>
                 <ul class="rolagem-fina max-h-[min(320px,50vh)] divide-y divide-borda-suave overflow-y-auto overscroll-contain border-t border-borda" x-show="aberto" x-transition.opacity.duration.200ms>
                     ${realizadas.map(({ missa, posicao }) => `
-                    <li class="flex items-center gap-3 px-4 py-3 sm:px-5">
-                        ${colunaData(missa)}
-                        <div class="flex min-w-0 flex-1 items-center gap-2">
-                            <span class="font-mono text-[14px] font-semibold tabular-nums text-slate-900">${esc(missa.horario)}</span>
-                            ${chipFuncao(posicao.funcao)}
-                        </div>
-                        ${statusHistorico(missa, posicao)}
+                    <li>
+                        <button type="button" class="missa-realizada group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-fundo/70 focus-visible:bg-fundo/70 focus-visible:outline-none sm:px-5"
+                            data-acao="detalhe-missa" data-id="${posicao.id}" aria-label="Ver detalhes da missa de ${esc(UI.diaDaSemana(missa.data))}, ${esc(UI.dataCurta(missa.data))} às ${esc(missa.horario)}">
+                            ${colunaData(missa)}
+                            <span class="flex min-w-0 flex-1 items-center gap-2">
+                                <span class="font-mono text-[14px] font-semibold tabular-nums text-slate-900">${esc(missa.horario)}</span>
+                                ${chipFuncao(posicao.funcao)}
+                            </span>
+                            ${statusHistorico(missa, posicao, false)}
+                        </button>
                     </li>`).join("")}
                 </ul>
             </section>`;
@@ -1388,9 +1398,11 @@
     // Histórico mensal do membro (também usado pela coordenação)
     // ------------------------------------------------------------------------
     // Indicador de presença/status de uma escala (histórico e missas realizadas)
-    function statusHistorico(missa, posicao) {
-        if (posicao.status === "CONFIRMADO") return iconeConfirmado();
-        if (posicao.status === "PRESENCA_VALIDADA") return iconeConfirmado("Presença validada");
+    // isolar = false nas missas realizadas: o ícone também abre os detalhes da missa
+    function statusHistorico(missa, posicao, isolar = true) {
+        const extra = isolar ? "" : "transition-transform duration-150 group-hover:scale-110 group-focus-visible:scale-110";
+        if (posicao.status === "CONFIRMADO") return iconeConfirmado("Confirmado", undefined, isolar, extra);
+        if (posicao.status === "PRESENCA_VALIDADA") return iconeConfirmado("Presença validada", undefined, isolar, extra);
         if (posicao.status === "PENDENTE") return selo("PENDENTE", Estado.missaJaAconteceu(missa) ? "Falta informada" : "Vaga aberta");
         return selo(posicao.status);
     }
