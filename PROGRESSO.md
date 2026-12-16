@@ -1,9 +1,9 @@
 # Controle de Progresso e Atualizações
 
-**Última atualização:** 13/12/2026
+**Última atualização:** 16/12/2026
 
 ## Onde parei (Página inicial):
-* [deixando as missas de "missas já realizadas" clicáveis]
+* [ajustes em "missas já realizadas" concluídos; próximo passo: deixar os ícones do card da missa linkados]
 
 
 ## Próximas modificações na tela inicial:
@@ -15,6 +15,9 @@
 
 ## Concluído recentemente:
 - [x] criação da "mini impressora" que sai pápeis tracejados trazendo informações sobre substituições/troca
+- [x] missas de "missas já realizadas" clicáveis, abrindo os detalhes da missa com a escala completa
+- [x] detalhes da missa aberto por "missas já realizadas" sem a pílula "Realizada" e sem o ícone verde de confirmação
+- [x] lista de "missas já realizadas" mostrando no máximo 3 missas por vez, com barra de rolagem discreta a partir da 4ª
 
 
 ## Observações / Lembretes técnicos (geral):
@@ -23,3 +26,4 @@
 * [Permitir que o usuário do mobile acesse as telas do portal tanto clicando no ícone da tela como arrastando para a esquerda-direita e direita-esquerda]
 * [Alterar a interação dos ícones que identificam as telas (está muito clichê)]
 * [Identificar e solucionar o delay ao rolar a tela (até o momento eu testei somente na tela inicial)]
+* [Para testar localmente, servir a pasta `Portal_dos_coroinhas/` (não só `prototipo/`): o protótipo usa uma imagem de `../frontend_sao_judas/img/`]
