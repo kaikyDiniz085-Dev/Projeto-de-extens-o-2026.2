@@ -69,7 +69,10 @@
         mao: "hand",
         carregando: "loader-circle",
         xCirculo: "circle-x",
-        repetir: "repeat"
+        repetir: "repeat",
+        recebido: "arrow-down-to-line",
+        enviado: "arrow-up-from-line",
+        baixar: "download",
     };
 
     function icone(nome, classe = "h-4 w-4") {
@@ -405,7 +408,7 @@
     // ------------------------------------------------------------------------
     let temporizadorAviso = null;
 
-    function avisar(mensagem) {
+    function avisar(mensagem, duracao = 3600) {
         if (!mensagem) return;
         let elemento = document.getElementById("aviso-rapido");
         if (!elemento) {
@@ -418,7 +421,7 @@
         elemento.textContent = mensagem;
         requestAnimationFrame(() => elemento.classList.remove("oculto"));
         clearTimeout(temporizadorAviso);
-        temporizadorAviso = setTimeout(() => elemento.classList.add("oculto"), 3600);
+        temporizadorAviso = setTimeout(() => elemento.classList.add("oculto"), duracao);
     }
 
     // ------------------------------------------------------------------------

@@ -727,27 +727,632 @@
                 </li>`;
         };
 
-        // recibos: RECEBIDOS e ENVIADOS separam cada pedido com borda de papel rasgado
-        const grupo = (rotulo, itens, total, recibos = false) => itens ? `
+        // Seção impressa no papel: faixa de seção (RECEBIDOS em impressão invertida
+        // com seta de entrada; ENVIADOS vazada em fio duplo com seta de saída;
+        // AVISOS tracejada), linha guia pontilhada e a contagem com dois dígitos.
+        // Cada pedido é uma folha com picote em triângulos.
+        const FAIXAS = {
+            Recebidos: { classe: "faixa-recebidos", icone: "recebido" },
+            Enviados: { classe: "faixa-enviados", icone: "enviado" },
+            Avisos: { classe: "faixa-avisos", icone: "alerta" }
+        };
+        const grupo = (rotulo, itens, total) => itens ? `
             <div data-grupo-trocas="${rotulo}">
-                <p class="flex items-center gap-2 border-b border-borda-suave bg-fundo/70 px-4 py-2 text-[12px] font-bold uppercase tracking-[0.06em] text-slate-700 sm:px-5">${rotulo}${total ? `<span class="rounded-md bg-white px-1.5 py-px text-[11px] font-semibold tabular-nums text-slate-700 ring-1 ring-inset ring-borda">${total}</span>` : ""}</p>
-                <ul class="lista-trocas rolagem-fina max-h-[min(440px,60vh)] overflow-y-auto overscroll-contain ${recibos ? "lista-recibos" : "divide-y divide-borda-suave"}">${itens}</ul>
+                <div class="topo-secao">
+                    <h3 class="faixa-secao ${FAIXAS[rotulo].classe}">
+                        <span class="icone-faixa" aria-hidden="true">${icone(FAIXAS[rotulo].icone, "h-4 w-4")}</span>
+                        <span class="rotulo-faixa">${rotulo}</span>
+                        ${total ? `<span class="guia-faixa" aria-hidden="true"></span><span class="total-faixa">${String(total).padStart(2, "0")}<span class="sr-only"> ${total === 1 ? "pedido" : "pedidos"}</span></span>` : ""}
+                    </h3>
+                </div>
+                <ul class="lista-trocas lista-recibos rolagem-fina max-h-[min(440px,60vh)] overflow-y-auto overscroll-contain">${itens}</ul>
             </div>` : "";
         const htmlItem = (e, paraVaga, paraTroca) => e.tipo === "vaga" ? paraVaga(e.item) : paraTroca(e.item);
 
-        return painel({
-            rotulo: "Trocas e substituições",
-            contagem: acoes || null,
-            tom: "primaria",
-            id: "painel-trocas",
-            corpo: `
-                <div class="divide-y divide-borda">
-                    ${grupo("Recebidos", recebidos.map(e => htmlItem(e, itemVagaRecebida, itemRecebido)).join(""), recebidos.length, true)}
-                    ${grupo("Avisos", recusas.map(t => itemAviso(t, "recusa")).join("") + recusasVaga.map(itemVagaReprovada).join("") + atrasos.map(t => itemAviso(t, "atraso")).join(""))}
-                    ${grupo("Enviados", enviados.map(e => htmlItem(e, itemVagaEnviada, itemEnviado)).join(""), enviados.length, true)}
-                </div>`
-        });
+        // Mini impressora térmica: só o cabeçote é equipamento (painel frontal com
+        // título, visor de status e botão de reimprimir; boca com a fenda). As
+        // folhas saem livres por baixo dele, recebendo a sombra do cabeçote.
+        return `
+            <section class="impressora scroll-mt-24" id="painel-trocas">
+                <header class="impressora-corpo">
+                    <div class="impressora-painel flex items-center gap-2 px-3.5 py-2 sm:px-4">
+                        <h2 class="flex min-w-0 flex-1 items-center gap-2 text-[14px] font-bold leading-tight text-slate-900">Trocas e substituições${acoes ? UI.contagem(acoes, "primaria") : ""}</h2>
+                        <span class="visor-impressora" aria-hidden="true">
+                            <span class="led-impressora"></span>
+                            <span class="texto-visor"><span class="status-pronta">Pronta</span><span class="status-imprimindo">Imprimindo</span></span>
+                        </span>
+                        <button type="button" class="botao-reimprimir" data-acao="reimprimir-folhas" title="Reimprimir folhas" aria-label="Reimprimir folhas">${icone("reiniciar", "h-[13px] w-[13px]")}</button>
+                    </div>
+                    <div class="boca-impressora" aria-hidden="true">
+                        <div class="fenda-impressora"></div>
+                        <div class="lamina-corte"></div>
+                    </div>
+                </header>
+                <div class="saida-impressora">
+                    <div class="papel-impressora">
+                        ${grupo("Recebidos", recebidos.map(e => htmlItem(e, itemVagaRecebida, itemRecebido)).join(""), recebidos.length)}
+                        ${grupo("Avisos", recusas.map(t => itemAviso(t, "recusa")).join("") + recusasVaga.map(itemVagaReprovada).join("") + atrasos.map(t => itemAviso(t, "atraso")).join(""))}
+                        ${grupo("Enviados", enviados.map(e => htmlItem(e, itemVagaEnviada, itemEnviado)).join(""), enviados.length)}
+                    </div>
+                </div>
+            </section>`;
     }
+
+    // Animação de impressão: ao entrar na tela de Início (não a cada atualização)
+    // e no botão "Reimprimir folhas" do cabeçote. A folha sai da fenda de cima
+    // para baixo; o LED pisca enquanto imprime. Se já houver uma impressão em
+    // andamento, ela é encerrada e a nova começa do zero. Com "reduzir
+    // movimento" ativo, a folha já aparece pronta.
+    let encerrarImpressao = null;
+    function imprimirComprovantes() {
+        const impressora = document.getElementById("painel-trocas");
+        if (!impressora || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const papel = impressora.querySelector(".papel-impressora");
+        if (!papel) return;
+        if (encerrarImpressao) encerrarImpressao();
+        // Recolhe o papel: reinicia a animação e volta as listas para o primeiro comprovante
+        impressora.classList.remove("imprimindo");
+        papel.querySelectorAll(".lista-trocas").forEach(lista => { lista.scrollTop = 0; });
+        void papel.offsetWidth;
+        impressora.classList.add("imprimindo");
+        // O som só toca se o áudio já foi liberado por um gesto do usuário
+        if (window.Interacao) window.Interacao.tocar("impressao");
+        // Só o fim da animação do próprio papel encerra a impressão (as animações
+        // dos ícones internos também disparam "animationend" e sobem até aqui)
+        const aoTerminar = evento => { if (evento.target === papel) concluir(); };
+        const garantia = setTimeout(() => concluir(), 3200); // caso o evento não chegue (impressão: 2,5 s)
+        const concluir = () => {
+            impressora.classList.remove("imprimindo");
+            papel.removeEventListener("animationend", aoTerminar);
+            clearTimeout(garantia);
+            if (encerrarImpressao === concluir) encerrarImpressao = null;
+        };
+        papel.addEventListener("animationend", aoTerminar);
+        encerrarImpressao = concluir;
+    }
+
+    // ------------------------------------------------------------------------
+    // Comprovante em destaque: o ícone de troca do cartão da missa ergue a
+    // folha vinculada e a traz ao primeiro plano (sem reimprimir nada). A folha
+    // sai da posição dela na lista (quando visível) e cresce até o centro da
+    // tela; fecha clicando fora, no botão ou com Esc, voltando para a lista.
+    // ------------------------------------------------------------------------
+    const SINGULAR_GRUPO = { Recebidos: "Recebido", Enviados: "Enviado", Avisos: "Aviso" };
+    let destaqueAtual = null;
+
+    function semMovimento() {
+        return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    }
+
+    // Transformação que leva a folha do centro de volta ao lugar dela na lista
+    function transformacaoDeOrigem(item, sombra) {
+        const origem = item && item.isConnected ? item.getBoundingClientRect() : null;
+        // Visível de fato: dentro da tela e dentro da parte visível da lista rolável
+        const lista = item && item.closest(".lista-trocas");
+        const area = lista ? lista.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+        const visivel = origem && origem.height > 0 && origem.bottom > Math.max(0, area.top) && origem.top < Math.min(window.innerHeight, area.bottom);
+        if (!visivel) return { transform: "translateY(28px) scale(.94)", opacity: 0 };
+        const destino = sombra.getBoundingClientRect();
+        const escala = origem.width / destino.width;
+        return { transform: `translate(${origem.left - destino.left}px, ${origem.top - destino.top}px) scale(${escala})`, opacity: 1 };
+    }
+
+    // ------------------------------------------------------------------------
+    // Download do comprovante em destaque: desenha um recibo térmico em PNG
+    // (canvas puro, sem bibliotecas) com os mesmos dados da folha: faixa
+    // Recebido/Enviado, pessoas, missas, motivo e andamento. Funciona offline
+    // e também abrindo o protótipo direto do arquivo.
+    // ------------------------------------------------------------------------
+    const FONTE_MONO = '"JetBrains Mono", ui-monospace, monospace';
+    const FONTE_TEXTO = '"Plus Jakarta Sans", system-ui, sans-serif';
+    const COR_ETAPA = {
+        feito: { fundo: "#059669", texto: "#047857" },
+        atual: { fundo: "#fffbeb", borda: "#d97706", texto: "#b45309" },
+        recusado: { fundo: "#e11d48", texto: "#be123c" },
+        cancelado: { fundo: "#f1f5f9", borda: "#94a3b8", texto: "#475569" },
+        ignorado: { fundo: "#f1f5f9", borda: "#94a3b8", texto: "#475569" },
+        futuro: { fundo: "#ffffff", borda: "#cbd5e1", texto: "#64748b", tracejado: true }
+    };
+
+    // Lê da folha (já desenhada na tela) os dados que vão para a imagem
+    function dadosDaFolha(conteudo) {
+        const texto = el => (el ? el.textContent : "").replace(/\s+/g, " ").trim();
+        const topo = conteudo.querySelector(":scope > .flex > .min-w-0");
+        // Pedidos: nome + descrição; avisos: a frase (sem o motivo, que vai à parte)
+        let linhasTopo, motivoAviso = "";
+        if (!topo) linhasTopo = [texto(conteudo.querySelector(":scope > p"))];
+        else if (topo.tagName === "P") {
+            const copia = topo.cloneNode(true);
+            const spanMotivo = copia.querySelector("span.block");
+            if (spanMotivo) { motivoAviso = texto(spanMotivo).replace(/^Motivo:\s*/i, "").replace(/^"|"$/g, ""); spanMotivo.remove(); }
+            linhasTopo = [texto(copia)];
+        } else linhasTopo = [...topo.querySelectorAll("p")].map(texto);
+        const missas = [...conteudo.querySelectorAll(".missa-troca")].map(botao => ({
+            rotulo: texto(botao.querySelector(":scope > span.font-medium")),
+            quando: texto(botao.querySelector(":scope > span.min-w-0")),
+            funcao: texto(botao.querySelector(".chip-funcao"))
+        }));
+        const motivoEl = conteudo.querySelector(".motivo-pedido");
+        const motivo = motivoEl ? texto(motivoEl).replace(/^Motivo:\s*/i, "") : motivoAviso;
+        const etapas = [...conteudo.querySelectorAll(".etapa-troca")].map(etapa => {
+            const partes = [...etapa.children].slice(1).map(texto);
+            return { estado: etapa.dataset.estado, titulo: partes[0] || "", texto: partes[1] || "", data: partes[2] || "" };
+        });
+        return { titulo: linhasTopo[0] || "", subtitulo: linhasTopo[1] || "", missas, motivo, etapas };
+    }
+
+    function quebrarLinhas(ctx, frase, largura) {
+        const linhas = [];
+        let atual = "";
+        String(frase).split(/\s+/).filter(Boolean).forEach(palavra => {
+            const teste = atual ? `${atual} ${palavra}` : palavra;
+            if (ctx.measureText(teste).width > largura && atual) { linhas.push(atual); atual = palavra; }
+            else atual = teste;
+        });
+        if (atual) linhas.push(atual);
+        return linhas;
+    }
+
+    function retanguloArredondado(ctx, x, y, l, a, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + l, y, x + l, y + a, r);
+        ctx.arcTo(x + l, y + a, x, y + a, r);
+        ctx.arcTo(x, y + a, x, y, r);
+        ctx.arcTo(x, y, x + l, y, r);
+        ctx.closePath();
+    }
+
+    // Seta de entrada (para baixo até a linha) ou de saída (da linha para cima)
+    function desenharSeta(ctx, cx, cy, tipo) {
+        ctx.save();
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.8; ctx.lineCap = "round"; ctx.lineJoin = "round";
+        ctx.beginPath();
+        if (tipo === "entrada") {
+            ctx.moveTo(cx, cy - 6); ctx.lineTo(cx, cy + 3);
+            ctx.moveTo(cx - 4, cy - 1); ctx.lineTo(cx, cy + 3); ctx.lineTo(cx + 4, cy - 1);
+            ctx.moveTo(cx - 6, cy + 6.5); ctx.lineTo(cx + 6, cy + 6.5);
+        } else {
+            ctx.moveTo(cx, cy + 3); ctx.lineTo(cx, cy - 6);
+            ctx.moveTo(cx - 4, cy - 2); ctx.lineTo(cx, cy - 6); ctx.lineTo(cx + 4, cy - 2);
+            ctx.moveTo(cx - 6, cy + 6.5); ctx.lineTo(cx + 6, cy + 6.5);
+        }
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    function linhaTracejada(ctx, x1, x2, y) {
+        ctx.save();
+        ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(x1, y + .5); ctx.lineTo(x2, y + .5); ctx.stroke();
+        ctx.restore();
+    }
+
+    // Desenha o conteúdo do recibo a partir do topo e devolve a altura usada
+    function desenharRecibo(ctx, largura, dados, info) {
+        const P = 22, util = largura - P * 2;
+        const centro = largura / 2;
+        const espacar = valor => { if ("letterSpacing" in ctx) ctx.letterSpacing = valor; };
+        let y = 30;
+
+        // Cabeçalho do comprovante
+        ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+        ctx.fillStyle = "#0f172a"; ctx.font = `700 12px ${FONTE_MONO}`; espacar("3px");
+        ctx.fillText("PORTAL DO COROINHA", centro, y);
+        espacar("0px");
+        y += 17; ctx.fillStyle = "#475569"; ctx.font = `500 12px ${FONTE_TEXTO}`;
+        quebrarLinhas(ctx, info.comunidade, util).forEach(linha => { ctx.fillText(linha, centro, y); y += 15; });
+        y += 1; ctx.fillStyle = "#64748b"; ctx.font = `600 9.5px ${FONTE_MONO}`; espacar("1.6px");
+        ctx.fillText("COMPROVANTE DE TROCAS E SUBSTITUIÇÕES", centro, y);
+        espacar("0px");
+        y += 14; linhaTracejada(ctx, P, largura - P, y);
+
+        // Faixa Recebido/Enviado (impressão invertida)
+        y += 14;
+        if (info.faixaVazada) {
+            // Avisos: faixa tracejada em âmbar, como na tela
+            ctx.save(); ctx.strokeStyle = "#b45309"; ctx.lineWidth = 1.5; ctx.setLineDash([5, 3]);
+            ctx.strokeRect(P + .75, y + .75, util - 1.5, 36.5); ctx.restore();
+        } else {
+            ctx.fillStyle = info.corFaixa; ctx.fillRect(P, y, util, 38);
+            ctx.fillStyle = "rgba(255,255,255,.045)";
+            for (let linha = y; linha < y + 38; linha += 3) ctx.fillRect(P, linha, util, 1);
+        }
+        let xRotulo = P + 14;
+        if (info.seta) {
+            ctx.fillStyle = "rgba(255,255,255,.14)"; retanguloArredondado(ctx, P + 9, y + 7, 24, 24, 4); ctx.fill();
+            desenharSeta(ctx, P + 21, y + 19, info.seta);
+            xRotulo = P + 44;
+        }
+        ctx.textAlign = "left"; ctx.fillStyle = info.faixaVazada ? "#92400e" : "#fff"; ctx.font = `800 13px ${FONTE_MONO}`; espacar("3.2px");
+        ctx.fillText(info.singular.toUpperCase(), xRotulo, y + 24);
+        espacar("0px");
+        y += 38 + 22;
+
+        // Pessoas e tipo do pedido
+        ctx.fillStyle = "#0f172a"; ctx.font = `700 15px ${FONTE_TEXTO}`;
+        quebrarLinhas(ctx, dados.titulo, util).forEach(linha => { ctx.fillText(linha, P, y); y += 19; });
+        if (dados.subtitulo) {
+            ctx.fillStyle = "#334155"; ctx.font = `500 12.5px ${FONTE_TEXTO}`;
+            quebrarLinhas(ctx, dados.subtitulo, util).forEach(linha => { ctx.fillText(linha, P, y); y += 16; });
+        }
+
+        // Missas (quem assume, data/hora e função)
+        if (dados.missas.length) {
+            y += 6;
+            const alturaLinha = 32, alturaCaixa = dados.missas.length * alturaLinha + 8;
+            ctx.fillStyle = "#f8fafc"; ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1;
+            retanguloArredondado(ctx, P + .5, y + .5, util - 1, alturaCaixa - 1, 8); ctx.fill(); ctx.stroke();
+            dados.missas.forEach((missa, i) => {
+                const base = y + 4 + i * alturaLinha + 21;
+                let x = P + 11;
+                if (missa.rotulo) {
+                    ctx.fillStyle = "#334155"; ctx.font = `500 12.5px ${FONTE_TEXTO}`;
+                    ctx.fillText(missa.rotulo, x, base); x += ctx.measureText(missa.rotulo).width + 8;
+                }
+                ctx.fillStyle = "#0f172a"; ctx.font = `700 13px ${FONTE_TEXTO}`;
+                ctx.fillText(missa.quando, x, base);
+                if (missa.funcao) {
+                    ctx.font = `600 12px ${FONTE_TEXTO}`;
+                    const larguraChip = ctx.measureText(missa.funcao).width + 16;
+                    const xChip = P + util - 10 - larguraChip;
+                    ctx.fillStyle = "#f1f5f9"; ctx.strokeStyle = "#cbd5e1";
+                    retanguloArredondado(ctx, xChip + .5, base - 15.5, larguraChip, 21, 5); ctx.fill(); ctx.stroke();
+                    ctx.fillStyle = "#0f172a"; ctx.fillText(missa.funcao, xChip + 8.5, base - 1);
+                }
+            });
+            y += alturaCaixa + 4;
+        }
+
+        // Motivo
+        if (dados.motivo) {
+            y += 18;
+            ctx.fillStyle = "#64748b"; ctx.font = `700 10.5px ${FONTE_MONO}`; espacar("1px");
+            ctx.fillText("MOTIVO:", P, y);
+            espacar("0px");
+            y += 17; ctx.fillStyle = "#334155"; ctx.font = `500 13px ${FONTE_TEXTO}`;
+            quebrarLinhas(ctx, dados.motivo, util).forEach(linha => { ctx.fillText(linha, P, y); y += 17; });
+            y -= 4;
+        }
+
+        // Andamento do pedido
+        if (dados.etapas.length) {
+            y += 14; linhaTracejada(ctx, P, largura - P, y);
+            y += 20; ctx.fillStyle = "#64748b"; ctx.font = `700 10px ${FONTE_MONO}`; espacar("2px");
+            ctx.fillText("ANDAMENTO", P, y);
+            espacar("0px");
+            y += 8;
+            dados.etapas.forEach(etapa => {
+                const cor = COR_ETAPA[etapa.estado] || COR_ETAPA.futuro;
+                const cy = y + 18;
+                ctx.save();
+                ctx.beginPath(); ctx.arc(P + 9, cy, 8.5, 0, Math.PI * 2);
+                ctx.fillStyle = cor.fundo; ctx.fill();
+                if (cor.borda) { ctx.strokeStyle = cor.borda; ctx.lineWidth = 1.5; if (cor.tracejado) ctx.setLineDash([2.5, 2]); ctx.stroke(); }
+                ctx.restore();
+                if (etapa.estado === "feito") {
+                    ctx.save(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.8; ctx.lineCap = "round"; ctx.lineJoin = "round";
+                    ctx.beginPath(); ctx.moveTo(P + 5, cy); ctx.lineTo(P + 8, cy + 3); ctx.lineTo(P + 13.5, cy - 3); ctx.stroke(); ctx.restore();
+                } else if (etapa.estado === "recusado") {
+                    ctx.save(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.8; ctx.lineCap = "round";
+                    ctx.beginPath(); ctx.moveTo(P + 6, cy - 3); ctx.lineTo(P + 12, cy + 3); ctx.moveTo(P + 12, cy - 3); ctx.lineTo(P + 6, cy + 3); ctx.stroke(); ctx.restore();
+                } else if (etapa.estado === "atual") {
+                    ctx.beginPath(); ctx.arc(P + 9, cy, 2.6, 0, Math.PI * 2); ctx.fillStyle = cor.borda; ctx.fill();
+                }
+                ctx.textAlign = "left";
+                ctx.fillStyle = "#0f172a"; ctx.font = `700 13px ${FONTE_TEXTO}`;
+                ctx.fillText(etapa.titulo, P + 26, cy - 1);
+                const larguraTitulo = ctx.measureText(etapa.titulo).width;
+                ctx.fillStyle = cor.texto; ctx.font = `600 12.5px ${FONTE_TEXTO}`;
+                ctx.fillText(etapa.texto, P + 26 + larguraTitulo + 8, cy - 1);
+                const fimTexto = P + 26 + larguraTitulo + 8 + ctx.measureText(etapa.texto).width;
+                let extra = 0;
+                if (etapa.data) {
+                    ctx.font = `500 11px ${FONTE_MONO}`; ctx.fillStyle = "#64748b";
+                    // Data na mesma linha, alinhada à direita; se não couber, logo abaixo
+                    if (fimTexto + 12 + ctx.measureText(etapa.data).width <= largura - P) {
+                        ctx.textAlign = "right"; ctx.fillText(etapa.data, largura - P, cy - 1); ctx.textAlign = "left";
+                    } else {
+                        ctx.fillText(etapa.data, P + 26, cy + 14); extra = 14;
+                    }
+                }
+                y += 30 + extra;
+            });
+        }
+
+        // Rodapé
+        y += 10; linhaTracejada(ctx, P, largura - P, y);
+        ctx.textAlign = "center"; ctx.fillStyle = "#64748b"; ctx.font = `500 10.5px ${FONTE_MONO}`;
+        y += 20; ctx.fillText(`Emitido em ${info.emitidoEm}`, centro, y);
+        if (info.pedidoId) { y += 15; ctx.fillText(`Pedido nº ${info.pedidoId}`, centro, y); }
+        ctx.textAlign = "left";
+        return y + 26;
+    }
+
+    // Dados gerais do comprovante (comunidade, emissão) somados aos da folha
+    function montarInfo(meta) {
+        const ctxApp = Estado.obterContexto();
+        const emitido = String(Estado.agora ? Estado.agora() : window.DATA_SIMULADA);
+        return {
+            ...meta,
+            comunidade: ctxApp && ctxApp.comunidade ? (ctxApp.comunidade.nomeCompleto || ctxApp.comunidade.nome) : "",
+            emitidoEm: `${emitido.slice(8, 10)}/${emitido.slice(5, 7)}/${emitido.slice(0, 4)} às ${emitido.slice(11, 16)}`
+        };
+    }
+
+    function nomeDoArquivo(info) {
+        const sufixo = info.pedidoId || String(Estado.agora ? Estado.agora() : Date.now()).replace(/\D/g, "").slice(0, 12);
+        return `comprovante-${info.singular}-${sufixo}`.normalize("NFD").replace(/[̀-ͯ]/g, "")
+            .toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/-+/g, "-");
+    }
+
+    // Encaminhar pelo WhatsApp: envia a IMAGEM do comprovante (não um texto).
+    // - Celular: abre o menu de compartilhar do aparelho com o PNG anexado;
+    //   a pessoa escolhe o WhatsApp e volta ao portal do jeito que estava.
+    // - Computador: copia a imagem (ou baixa, se não der para copiar) e abre o
+    //   WhatsApp Web em OUTRA aba; a aba do portal nunca é trocada.
+    function ehAparelhoDeToque() {
+        return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+    }
+
+    function podeCompartilharImagem() {
+        try {
+            return !!(navigator.share && navigator.canShare &&
+                navigator.canShare({ files: [new File([""], "teste.png", { type: "image/png" })] }));
+        } catch (_) { return false; }
+    }
+
+    function abrirEmNovaAba(url) {
+        const link = document.createElement("a");
+        link.href = url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+    }
+
+    async function encaminharWhatsapp(meta) {
+        const { blob, nome } = await imagemDoComprovante(meta);
+        if (ehAparelhoDeToque() && podeCompartilharImagem()) {
+            try {
+                await navigator.share({ files: [new File([blob], nome, { type: "image/png" })] });
+                return;
+            } catch (erro) {
+                if (erro && erro.name === "AbortError") return; // a pessoa fechou o menu
+                // outro erro: segue para o caminho alternativo abaixo
+            }
+        }
+        let copiada = false;
+        if (!ehAparelhoDeToque() && navigator.clipboard && window.ClipboardItem) {
+            try {
+                await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+                copiada = true;
+            } catch (_) { copiada = false; }
+        }
+        if (!copiada) salvarArquivo(blob, nome);
+        if (ehAparelhoDeToque()) {
+            UI.avisar("Imagem do comprovante salva. Abra o WhatsApp e anexe a imagem na conversa.", 7000);
+            return;
+        }
+        abrirEmNovaAba("https://web.whatsapp.com/");
+        UI.avisar(copiada
+            ? "Imagem do comprovante copiada. No WhatsApp, abra a conversa e cole (Ctrl+V)."
+            : "Imagem do comprovante baixada. No WhatsApp, abra a conversa e anexe o arquivo.", 7000);
+    }
+
+    function salvarArquivo(blob, nome) {
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = nome;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+    }
+
+    // A imagem é gerada uma vez por destaque e reaproveitada (Baixar e WhatsApp);
+    // tê-la pronta antes do clique mantém o compartilhamento dentro do gesto do usuário
+    function imagemDoComprovante(meta) {
+        if (!meta.imagem) {
+            meta.imagem = gerarImagemComprovante(meta);
+            meta.imagem.catch(() => { meta.imagem = null; });
+        }
+        return meta.imagem;
+    }
+
+    async function baixarComprovante(meta) {
+        const { blob, nome } = await imagemDoComprovante(meta);
+        salvarArquivo(blob, nome);
+    }
+
+    async function gerarImagemComprovante(meta) {
+        // Garante as fontes do portal no canvas (se estiverem disponíveis)
+        if (document.fonts && document.fonts.load) {
+            await Promise.all([`700 12px ${FONTE_MONO}`, `500 12px ${FONTE_TEXTO}`, `700 12px ${FONTE_TEXTO}`]
+                .map(fonte => document.fonts.load(fonte).catch(() => null)));
+        }
+        const info = montarInfo(meta);
+        const dados = dadosDaFolha(meta.conteudo);
+
+        const ESCALA = 2, LARGURA_PAPEL = 380, MARGEM = 22, DENTE = 10, ALTURA_DENTE = 5;
+        // 1) Conteúdo numa folha alta; 2) recorta na altura usada
+        const rascunho = document.createElement("canvas");
+        rascunho.width = LARGURA_PAPEL * ESCALA; rascunho.height = 1600 * ESCALA;
+        const r = rascunho.getContext("2d");
+        r.scale(ESCALA, ESCALA);
+        const alturaConteudo = Math.ceil(desenharRecibo(r, LARGURA_PAPEL, dados, info));
+
+        const alturaPapel = alturaConteudo + ALTURA_DENTE * 2;
+        const final = document.createElement("canvas");
+        final.width = (LARGURA_PAPEL + MARGEM * 2) * ESCALA;
+        final.height = (alturaPapel + MARGEM * 2) * ESCALA;
+        const f = final.getContext("2d");
+        f.scale(ESCALA, ESCALA);
+        f.fillStyle = "#eef0f2"; f.fillRect(0, 0, final.width, final.height);
+        // Papel com picote em triângulos em cima e embaixo, e sombra suave
+        const x0 = MARGEM, y0 = MARGEM, x1 = MARGEM + LARGURA_PAPEL, y1 = MARGEM + alturaPapel;
+        f.beginPath();
+        f.moveTo(x0, y0 + ALTURA_DENTE);
+        for (let x = x0; x < x1; x += DENTE) { f.lineTo(x + DENTE / 2, y0); f.lineTo(x + DENTE, y0 + ALTURA_DENTE); }
+        f.lineTo(x1, y1 - ALTURA_DENTE);
+        for (let x = x1; x > x0; x -= DENTE) { f.lineTo(x - DENTE / 2, y1); f.lineTo(x - DENTE, y1 - ALTURA_DENTE); }
+        f.closePath();
+        f.save();
+        f.shadowColor = "rgba(15, 23, 42, .18)"; f.shadowBlur = 16; f.shadowOffsetY = 5;
+        f.fillStyle = "#ffffff"; f.fill();
+        f.restore();
+        f.drawImage(rascunho, 0, 0, LARGURA_PAPEL * ESCALA, alturaConteudo * ESCALA, x0, y0 + ALTURA_DENTE, LARGURA_PAPEL, alturaConteudo);
+
+        const blob = await new Promise((ok, erro) => final.toBlob(b => b ? ok(b) : erro(new Error("sem imagem")), "image/png"));
+        return { blob, nome: `${nomeDoArquivo(info)}.png` };
+    }
+
+    function destacarComprovante(item, gatilho) {
+        fecharDestaque(true);
+        const grupoEl = item.closest("[data-grupo-trocas]");
+        const grupo = grupoEl ? grupoEl.dataset.grupoTrocas : "";
+        const faixaLista = grupoEl && grupoEl.querySelector(".faixa-secao");
+        // Faixa no singular (Recebido/Enviado), sem a contagem da lista
+        const faixa = faixaLista ? faixaLista.cloneNode(true) : null;
+        if (faixa) {
+            faixa.querySelectorAll(".guia-faixa, .total-faixa").forEach(el => el.remove());
+            faixa.querySelector(".rotulo-faixa").textContent = SINGULAR_GRUPO[grupo] || grupo;
+        }
+        // Cópia da folha (sem id duplicado), como bloco comum
+        const conteudo = document.createElement("div");
+        conteudo.className = item.className;
+        conteudo.classList.remove("pedido-destaque", "folha-erguida");
+        conteudo.innerHTML = item.innerHTML;
+        conteudo.removeAttribute("tabindex");
+        // Dados da faixa usados no download e no encaminhamento
+        const meta = {
+            conteudo,
+            singular: SINGULAR_GRUPO[grupo] || "Pedido",
+            seta: grupo === "Enviados" ? "saida" : grupo === "Recebidos" ? "entrada" : "",
+            corFaixa: faixaLista ? getComputedStyle(faixaLista).backgroundColor : "rgb(30 41 59)",
+            faixaVazada: grupo === "Avisos",
+            pedidoId: (item.id || "").replace(/^pedido-/, "")
+        };
+
+        const camada = document.createElement("div");
+        camada.className = "destaque-folha";
+        camada.id = "destaque-folha";
+        camada.setAttribute("role", "dialog");
+        camada.setAttribute("aria-modal", "true");
+        camada.setAttribute("aria-label", `Comprovante ${(SINGULAR_GRUPO[grupo] || "do pedido").toLowerCase()}`);
+        camada.innerHTML = `
+            <div class="destaque-fundo" data-fechar-destaque></div>
+            <div class="destaque-palco">
+                <div class="destaque-barra">
+                    <button type="button" class="destaque-baixar" data-baixar-folha aria-label="Baixar o comprovante como imagem" title="Baixar">${icone("baixar", "h-[18px] w-[18px]")}</button>
+                    <button type="button" class="destaque-baixar" data-encaminhar-folha aria-label="Enviar a imagem do comprovante pelo WhatsApp" title="Enviar pelo WhatsApp">${icone("enviar", "h-[17px] w-[17px]")}</button>
+                    <button type="button" class="destaque-fechar" data-fechar-destaque aria-label="Fechar comprovante" title="Fechar">${icone("fechar", "h-[18px] w-[18px]")}</button>
+                </div>
+                <div class="destaque-sombra">
+                    <article class="folha-destaque">
+                        ${faixa ? `<div class="topo-secao">${faixa.outerHTML}</div>` : ""}
+                    </article>
+                </div>
+            </div>`;
+        camada.querySelector(".folha-destaque").appendChild(conteudo);
+        document.body.appendChild(camada);
+        document.body.style.overflow = "hidden";
+        UI.desenharIcones();
+
+        item.classList.add("folha-erguida");
+        destaqueAtual = { camada, item, gatilho };
+
+        const sombra = camada.querySelector(".destaque-sombra");
+        if (!semMovimento()) {
+            const inicio = transformacaoDeOrigem(item, sombra);
+            sombra.animate([inicio, { transform: "none", opacity: 1 }], { duration: 480, easing: "cubic-bezier(.2, .8, .2, 1)" });
+        }
+        requestAnimationFrame(() => camada.classList.add("aberto"));
+        // Prepara a imagem logo após a animação, para o Baixar/WhatsApp responderem na hora
+        setTimeout(() => { if (camada.isConnected) imagemDoComprovante(meta).catch(() => null); }, 520);
+
+        camada.addEventListener("click", evento => {
+            if (evento.target.closest("[data-fechar-destaque]")) { fecharDestaque(); return; }
+            const baixar = evento.target.closest("[data-baixar-folha]");
+            if (baixar) {
+                baixar.disabled = true;
+                baixarComprovante(meta)
+                    .catch(() => UI.avisar("Não foi possível gerar a imagem do comprovante."))
+                    .finally(() => { baixar.disabled = false; });
+                return;
+            }
+            const encaminhar = evento.target.closest("[data-encaminhar-folha]");
+            if (encaminhar) {
+                encaminhar.disabled = true;
+                encaminharWhatsapp(meta)
+                    .catch(() => UI.avisar("Não foi possível preparar a imagem do comprovante."))
+                    .finally(() => { encaminhar.disabled = false; });
+                return;
+            }
+            // Ações da folha (aceitar, recusar, ver a missa...) continuam funcionando:
+            // a ação roda normalmente e o destaque se fecha logo em seguida
+            if (evento.target.closest("[data-acao]")) setTimeout(() => fecharDestaque(true), 0);
+        });
+        camada.querySelector(".destaque-fechar").focus({ preventScroll: true });
+    }
+
+    function fecharDestaque(imediato) {
+        if (!destaqueAtual) return;
+        const { camada, item, gatilho } = destaqueAtual;
+        destaqueAtual = null;
+        let restaurado = false;
+        const restaurar = () => {
+            if (restaurado) return;
+            restaurado = true;
+            camada.remove();
+            if (item) item.classList.remove("folha-erguida");
+            if (!document.getElementById("modal-ativo") && !destaqueAtual) document.body.style.overflow = "";
+        };
+        if (gatilho && gatilho.isConnected && !imediato) gatilho.focus({ preventScroll: true });
+        if (imediato || semMovimento()) { restaurar(); return; }
+        camada.classList.remove("aberto");
+        camada.style.pointerEvents = "none";
+        const sombra = camada.querySelector(".destaque-sombra");
+        const fim = transformacaoDeOrigem(item, sombra);
+        const animacao = sombra.animate([{ transform: "none", opacity: 1 }, fim], { duration: 300, easing: "cubic-bezier(.4, 0, .6, 1)", fill: "forwards" });
+        animacao.onfinish = restaurar;
+        setTimeout(restaurar, 450); // garantia
+    }
+
+    // Ao trocar de tela, o destaque some junto
+    window.addEventListener("hashchange", () => fecharDestaque(true));
+
+    // Qualquer folha do painel, ao ser clicada (fora dos seus botões), vem para
+    // o primeiro plano. Pelo teclado: Enter ou Espaço com a folha em foco.
+    const FOLHA_DO_PAINEL = "#painel-trocas .lista-recibos > li";
+    const ELEMENTOS_PROPRIOS = "button, a, input, select, textarea, label, [data-acao]";
+    document.addEventListener("click", evento => {
+        const folha = evento.target.closest(FOLHA_DO_PAINEL);
+        if (!folha || destaqueAtual || evento.target.closest(ELEMENTOS_PROPRIOS)) return;
+        // Seleção de texto com o mouse não abre o destaque
+        if (String(window.getSelection ? window.getSelection() : "").trim()) return;
+        destacarComprovante(folha, folha);
+    });
+    document.addEventListener("keydown", evento => {
+        if ((evento.key === "Enter" || evento.key === " ") && evento.target.matches && evento.target.matches(FOLHA_DO_PAINEL) && !destaqueAtual) {
+            evento.preventDefault();
+            destacarComprovante(evento.target, evento.target);
+        }
+    });
+
+    document.addEventListener("keydown", evento => {
+        if (!destaqueAtual) return;
+        if (evento.key === "Escape") { evento.preventDefault(); fecharDestaque(); return; }
+        // Mantém o foco dentro do comprovante em destaque
+        if (evento.key === "Tab") {
+            const focaveis = [...destaqueAtual.camada.querySelectorAll("button, [href], [tabindex]:not([tabindex='-1'])")].filter(el => !el.disabled);
+            if (!focaveis.length) return;
+            const primeiro = focaveis[0], ultimo = focaveis[focaveis.length - 1];
+            if (evento.shiftKey && document.activeElement === primeiro) { evento.preventDefault(); ultimo.focus(); }
+            else if (!evento.shiftKey && document.activeElement === ultimo) { evento.preventDefault(); primeiro.focus(); }
+        }
+    });
     // Avisos da coordenação (do formulário do mês)
     // Chave de "visto" de um aviso (por membro, guardada no estado da comunidade)
     const chaveVisto = (formulario, indice, aviso) => `VISTO_${formulario.mes}_${indice}_${String(aviso.titulo || "").slice(0, 40)}`;
@@ -975,6 +1580,15 @@
                         ${complementares.join("")}
                     </div>` : ""}
                 </div>`;
+        },
+        // info.novaTela: a tela acabou de ser aberta (login ou navegação), não é só uma atualização
+        depois(ctx, parametros, info) {
+            // Folhas do painel acessíveis pelo teclado (abrem o comprovante em destaque)
+            document.querySelectorAll("#painel-trocas .lista-recibos > li").forEach(folha => {
+                folha.tabIndex = 0;
+                folha.setAttribute("aria-description", "Abrir comprovante em destaque");
+            });
+            if (info && info.novaTela) imprimirComprovantes();
         }
     };
 
@@ -983,27 +1597,22 @@
     // ------------------------------------------------------------------------
     UI.registrarAcao("detalhe-missa", alvo => abrirDetalheMissa(alvo.dataset.id));
 
-    // Ícone de troca do cartão: leva à linha do tempo exata do pedido em
-    // RECEBIDOS/ENVIADOS, rolando a página e a lista, e destaca o item por um instante.
+    // Ícone de troca do cartão (ou do detalhe da missa): localiza o comprovante
+    // já impresso daquele pedido e o traz ao primeiro plano. Não reimprime: a
+    // impressora, o LED e o som não são acionados.
     UI.registrarAcao("ir-pedido", alvo => {
         const id = alvo.dataset.pedido;
         const vindoDoModal = Boolean(document.getElementById("modal-ativo"));
-        if (vindoDoModal) UI.fecharModal(true);
+        if (vindoDoModal) UI.fecharModal();
         const item = document.getElementById(`pedido-${id}`);
         if (!item) { UI.avisar("Não foi possível localizar este pedido."); return; }
-        const suave = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const linha = item.querySelector(".linha-tempo") || item;
-        const irAteALinha = () => {
-            // Rola a lista interna e a página juntas, centralizando a linha do tempo
-            linha.scrollIntoView({ behavior: suave ? "smooth" : "auto", block: "center" });
-            item.classList.remove("pedido-destaque");
-            void item.offsetWidth; // reinicia a animação se o usuário clicar de novo
-            item.classList.add("pedido-destaque");
-            setTimeout(() => item.classList.remove("pedido-destaque"), 2600);
-        };
-        // Vindo do modal, espera a página destravar a rolagem
-        if (vindoDoModal) setTimeout(irAteALinha, 60); else irAteALinha();
+        // Vindo do modal, o foco volta ao ícone do cartão da mesma missa (o do modal some)
+        const gatilho = vindoDoModal ? document.querySelector(`#minhas-escalas [data-acao="ir-pedido"][data-pedido="${id}"]`) : alvo;
+        destacarComprovante(item, gatilho);
     });
+
+    // Botão físico do cabeçote: recolhe e imprime as folhas de novo
+    UI.registrarAcao("reimprimir-folhas", () => imprimirComprovantes());
 
     UI.registrarAcao("rolar-para", alvo => {
         const destino = document.getElementById(alvo.dataset.alvo);

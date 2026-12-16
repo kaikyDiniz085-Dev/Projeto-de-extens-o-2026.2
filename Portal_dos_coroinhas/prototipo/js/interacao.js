@@ -54,7 +54,45 @@
         osc.stop(t + dur + 0.03);
     }
 
+    // Rajada curta de ruído filtrado (base do som de impressão térmica)
+    let bufferRuido = null;
+    function ruido({ dur = 0.03, vol = 0.012, freq = 2600, atraso = 0 }) {
+        if (!bufferRuido) {
+            bufferRuido = contexto.createBuffer(1, Math.floor(contexto.sampleRate * 0.1), contexto.sampleRate);
+            const dados = bufferRuido.getChannelData(0);
+            for (let i = 0; i < dados.length; i++) dados[i] = Math.random() * 2 - 1;
+        }
+        const t = contexto.currentTime + atraso;
+        const fonte = contexto.createBufferSource();
+        const banda = contexto.createBiquadFilter();
+        const ganho = contexto.createGain();
+        fonte.buffer = bufferRuido;
+        banda.type = "bandpass";
+        banda.frequency.value = freq;
+        banda.Q.value = 1.4;
+        ganho.gain.setValueAtTime(0.0001, t);
+        ganho.gain.exponentialRampToValueAtTime(vol, t + 0.004);
+        ganho.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        fonte.connect(banda).connect(ganho).connect(saida);
+        fonte.start(t);
+        fonte.stop(t + dur + 0.02);
+    }
+
     const SONS = {
+        // impressora térmica (~2,5 s, volume baixo), no mesmo compasso da animação:
+        // 11 avanços do rolo; em cada um, um pulso grave do motor de passo e três
+        // linhas curtas do cabeçote térmico. Os últimos avanços soam mais fracos.
+        impressao: () => {
+            const passo = 2.5 / 11;
+            for (let i = 0; i < 11; i++) {
+                const inicio = i * passo;
+                const forca = i < 8 ? 1 : 1 - (i - 7) * 0.2;
+                tom({ freq: 150, fim: 135, dur: 0.15, vol: 0.005 * forca, tipo: "triangle", atraso: inicio });
+                for (let l = 0; l < 3; l++) {
+                    ruido({ dur: 0.04, vol: (0.010 + (l % 2) * 0.003) * forca, freq: 2300 + ((i + l) % 3) * 260, atraso: inicio + 0.02 + l * 0.05 });
+                }
+            }
+        },
         // toque quase imperceptível ao passar o mouse
         hover: () => tom({ freq: 1320, fim: 1480, dur: 0.045, vol: 0.010 }),
         // clique limpo e curto
