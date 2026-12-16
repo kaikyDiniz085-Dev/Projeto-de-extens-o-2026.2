@@ -3,8 +3,8 @@
 **Última atualização:** 13/12/2026
 
 ## Onde parei (Página inicial):
-* [deixando a missa de "missas já realizadas" clicáveis]
-* 
+* [deixando as missas de "missas já realizadas" clicáveis]
+
 
 ## Próximas modificações na tela inicial:
 [ x ] Deixar o card de trocas e substituições parecido com uma mini impressora, fazendo referência ao estilo folha impressa que está dentro deste card.
@@ -14,8 +14,8 @@
 
 
 ## Concluído recentemente:
-- [x] Estrutura base das pastas `frontend/` e `backend/`
-- [x] Estilização inicial do cabeçalho e botões
+- [x] criação da "mini impressora" que sai pápeis tracejados trazendo informações sobre substituições/troca
+
 
 ## Observações / Lembretes técnicos (geral):
 * [Adicionar um assistente virtual 24h] - claude
