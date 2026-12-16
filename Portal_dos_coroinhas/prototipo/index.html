@@ -129,6 +129,11 @@
         .rolagem-fina::-webkit-scrollbar-track { background: transparent; }
         .rolagem-fina::-webkit-scrollbar-thumb { background: rgb(203 213 225); border-radius: 999px; border: 2px solid #fff; }
         .rolagem-fina::-webkit-scrollbar-thumb:hover { background: rgb(148 163 184); }
+        /* Missas já realizadas: linhas de altura fixa e no máximo 3 visíveis por vez;
+           a partir da 4ª, a lista rola. Altura: 3 linhas + 2 divisórias de 1px
+           + 1px da borda superior da lista (box-sizing: border-box). */
+        .lista-realizadas > li > button { min-height: 3.75rem; }
+        .lista-realizadas { max-height: calc(3 * 3.75rem + 3px); }
 
         /* Ícones interativos dos cartões: micro-movimento no hover, "pop" no clique */
         #tela-inicio .superficie :is(button, a) svg, .interativo svg {

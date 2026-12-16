@@ -177,7 +177,9 @@
     // ------------------------------------------------------------------------
     // origem (opcional): { membroId, mes } quando aberto a partir do Histórico.
     // Nesse caso o modal é só de consulta (sem Solicitar) e oferece "Voltar ao histórico".
-    function abrirDetalheMissa(posicaoId, origem = null) {
+    // limpo (opcional): aberto pela lista "Missas já realizadas". Omite a pílula
+    // "Realizada" e o ícone verde de confirmado, mantendo o restante das informações.
+    function abrirDetalheMissa(posicaoId, origem = null, limpo = false) {
         const ctx = Estado.obterContexto();
         const local = Estado.localizarPosicao(ctx.estado, posicaoId);
         if (!local) return;
@@ -244,7 +246,7 @@
                             <h3 class="mt-1 text-[16px] font-bold leading-snug text-slate-900">${esc(titulo(missa))}</h3>
                             <p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-slate-700">
                                 <span class="inline-flex min-w-0 items-center gap-1">${icone("mapa", "h-3.5 w-3.5 shrink-0")}Comunidade ${esc(ctx.comunidade.nome)}</span>
-                                ${realizada ? UI.pilula("Realizada", "neutro", "check") : ""}
+                                ${realizada && !limpo ? UI.pilula("Realizada", "neutro", "check") : ""}
                             </p>
                         </div>
                     </header>
@@ -252,7 +254,7 @@
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-fundo px-3.5 py-2.5 ring-1 ring-inset ring-borda">
                         <span class="text-[13px] font-semibold text-slate-700">${minha ? "Sua função" : `Função de ${esc(nomeLista(titular))}`}</span>
                         ${chipFuncao(posicao.funcao)}
-                        <span class="ml-auto">${realizada ? statusHistoricoCor(missa, posicao) : iconesSituacao(ctx, posicao)}</span>
+                        ${limpo && posicao.status === "CONFIRMADO" ? "" : `<span class="ml-auto">${realizada ? statusHistoricoCor(missa, posicao) : iconesSituacao(ctx, posicao)}</span>`}
                         ${posicao.status !== "CONFIRMADO" && posicao.detalhe ? `<p class="w-full text-[13px] text-slate-700">${esc(posicao.detalhe)}</p>` : ""}
                     </div>
 
@@ -483,11 +485,11 @@
                     <span class="flex items-center gap-2 text-[15px] font-bold text-slate-900">Missas já realizadas ${UI.contagem(realizadas.length)}</span>
                     <span class="text-slate-700 transition-transform duration-200" :class="aberto && 'rotate-180'">${icone("baixo", "h-4 w-4")}</span>
                 </button>
-                <ul class="rolagem-fina max-h-[min(320px,50vh)] divide-y divide-borda-suave overflow-y-auto overscroll-contain border-t border-borda" x-show="aberto" x-transition.opacity.duration.200ms>
+                <ul class="lista-realizadas rolagem-fina divide-y divide-borda-suave overflow-y-auto overscroll-contain border-t border-borda" x-show="aberto" x-transition.opacity.duration.200ms>
                     ${realizadas.map(({ missa, posicao }) => `
                     <li>
                         <button type="button" class="missa-realizada group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-fundo/70 focus-visible:bg-fundo/70 focus-visible:outline-none sm:px-5"
-                            data-acao="detalhe-missa" data-id="${posicao.id}" aria-label="Ver detalhes da missa de ${esc(UI.diaDaSemana(missa.data))}, ${esc(UI.dataCurta(missa.data))} às ${esc(missa.horario)}">
+                            data-acao="detalhe-missa" data-origem="realizadas" data-id="${posicao.id}" aria-label="Ver detalhes da missa de ${esc(UI.diaDaSemana(missa.data))}, ${esc(UI.dataCurta(missa.data))} às ${esc(missa.horario)}">
                             ${colunaData(missa)}
                             <span class="flex min-w-0 flex-1 items-center gap-2">
                                 <span class="font-mono text-[14px] font-semibold tabular-nums text-slate-900">${esc(missa.horario)}</span>
@@ -1607,7 +1609,7 @@
     // ------------------------------------------------------------------------
     // Ações da tela
     // ------------------------------------------------------------------------
-    UI.registrarAcao("detalhe-missa", alvo => abrirDetalheMissa(alvo.dataset.id));
+    UI.registrarAcao("detalhe-missa", alvo => abrirDetalheMissa(alvo.dataset.id, null, alvo.dataset.origem === "realizadas"));
 
     // Ícone de troca do cartão (ou do detalhe da missa): localiza o comprovante
     // já impresso daquele pedido e o traz ao primeiro plano. Não reimprime: a
