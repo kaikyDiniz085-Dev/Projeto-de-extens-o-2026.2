@@ -3,7 +3,7 @@
 **Última atualização:** 16/12/2026
 
 ## Onde parei (Página inicial):
-* [ajustes em "missas já realizadas" concluídos; próximo passo: deixar os ícones do card da missa linkados]
+* [CSS separado em `css/estilo.css` e impressão da folha nova na mini impressora concluídos; próximo passo: deixar os ícones do card da missa linkados]
 
 
 ## Próximas modificações na tela inicial:
@@ -18,6 +18,8 @@
 - [x] missas de "missas já realizadas" clicáveis, abrindo os detalhes da missa com a escala completa
 - [x] detalhes da missa aberto por "missas já realizadas" sem a pílula "Realizada" e sem o ícone verde de confirmação
 - [x] lista de "missas já realizadas" mostrando no máximo 3 missas por vez, com barra de rolagem discreta a partir da 4ª
+- [x] CSS do protótipo separado do `index.html` em `prototipo/css/estilo.css` (sem mudança visual)
+- [x] folha de um pedido novo de troca/substituição fica guardada no cabeçote e só é impressa quando o usuário chega perto da mini impressora (saída de 2,5 s, LED piscando, visor "Imprimindo" e som); rolar de novo não reimprime, só o botão do cabeçote
 
 
 ## Observações / Lembretes técnicos (geral):
