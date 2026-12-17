@@ -745,15 +745,20 @@
 
     // Lista com no máximo 2 missas visíveis; a partir da 3ª, rola por dentro.
     // Mede também com o card recolhido (o conteúdo segue no layout, recortado).
-    function medirListaVagas() {
+    // lerX() só lê o layout e devolve a escrita a fazer; medirX() faz as duas.
+    // Assim o depois() do Início lê as três listas antes de escrever em
+    // qualquer uma: um só cálculo de layout, em vez de um a cada lista.
+    function lerListaVagas() {
         const lista = document.querySelector("#vagas-abertas .lista-vagas");
-        if (!lista || !lista.isConnected) return;
+        if (!lista || !lista.isConnected) return null;
         const itens = lista.children;
-        if (itens.length <= 2) { lista.style.maxHeight = "none"; return; }
+        if (itens.length <= 2) return () => { lista.style.maxHeight = "none"; };
         const topo = lista.getBoundingClientRect().top - lista.scrollTop;
         const respiro = parseFloat(getComputedStyle(lista).paddingBottom) || 0;
-        lista.style.maxHeight = `${Math.ceil(itens[1].getBoundingClientRect().bottom - topo + respiro)}px`;
+        const altura = Math.ceil(itens[1].getBoundingClientRect().bottom - topo + respiro);
+        return () => { lista.style.maxHeight = `${altura}px`; };
     }
+    function medirListaVagas() { const escrever = lerListaVagas(); if (escrever) escrever(); }
 
     // Sempre visível (começa recolhido): sem missas realizadas, mostra o aviso
     // interno e o contador 0; com missas, a lista rola a partir da 4ª
@@ -1804,26 +1809,31 @@
 
     // Altura da lista = exatamente 2 avisos; a partir do 3º, a lista rola.
     // Medido na tela porque cada aviso tem altura diferente (texto variável).
-    function medirListaAvisos() {
+    function lerListaAvisos() {
         const lista = document.querySelector("#painel-avisos .lista-avisos");
-        if (!lista) return;
+        if (!lista) return null;
         const itens = lista.children;
-        if (itens.length <= 2) { lista.style.maxHeight = "none"; return; }
+        if (itens.length <= 2) return () => { lista.style.maxHeight = "none"; };
         const topo = lista.getBoundingClientRect().top - lista.scrollTop;
-        lista.style.maxHeight = `${Math.ceil(itens[1].getBoundingClientRect().bottom - topo)}px`;
+        const altura = Math.ceil(itens[1].getBoundingClientRect().bottom - topo);
+        return () => { lista.style.maxHeight = `${altura}px`; };
     }
+    function medirListaAvisos() { const escrever = lerListaAvisos(); if (escrever) escrever(); }
     // Listas da impressora (Recebidos, Avisos e Enviados): mostram a primeira
     // folha inteira e parte da seguinte, para a rolagem ficar evidente em todas.
     // O teto continua min(440px, 60vh) no css (--limite-lista).
-    function medirListasImpressora() {
-        document.querySelectorAll("#painel-trocas .lista-trocas").forEach(lista => {
+    function lerListasImpressora() {
+        const escritas = [...document.querySelectorAll("#painel-trocas .lista-trocas")].map(lista => {
             const folhas = [...lista.children].filter(li => !li.classList.contains("folha-pendente"));
-            if (folhas.length < 2) { lista.style.removeProperty("--limite-lista"); return; }
+            if (folhas.length < 2) return () => lista.style.removeProperty("--limite-lista");
             const topo = lista.getBoundingClientRect().top - lista.scrollTop;
             const segunda = folhas[1].getBoundingClientRect();
-            lista.style.setProperty("--limite-lista", `${Math.ceil(segunda.top - topo + segunda.height * 0.6)}px`);
+            const limite = Math.ceil(segunda.top - topo + segunda.height * 0.6);
+            return () => lista.style.setProperty("--limite-lista", `${limite}px`);
         });
+        return () => escritas.forEach(escrever => escrever());
     }
+    function medirListasImpressora() { lerListasImpressora()(); }
 
     let esperaMedirAvisos = null;
     window.addEventListener("resize", () => {
@@ -2103,6 +2113,8 @@
             const colunaTrocas = [painelTrocas(ctx)].filter(Boolean);
             const colunaAvisos = [painelAvisos(ctx), vagasAbertas(ctx), missasRealizadas(realizadas)].filter(Boolean);
             // (coluna vazia não é desenhada; a outra fica na primeira coluna da grade).
+            // x-ignore na grade: impressora, avisos, vagas e realizadas não usam Alpine
+            // (só "Minhas escalas"), então ele não percorre esses blocos a cada desenho.
             // min-w-0: textos com reticências (titular da vaga) não alargam a coluna além da tela
             const complementares = [colunaTrocas, colunaAvisos].filter(c => c.length)
                 .map(c => `<div class="coluna-inicio min-w-0 space-y-5">${c.join("")}</div>`).join("");
@@ -2112,7 +2124,7 @@
                     ${blocoBoasVindas(ctx, pendenciasDoMembro(ctx))}
                     ${minhasEscalas(ctx, futuras)}
                     ${complementares ? `
-                    <div class="grid gap-5 lg:grid-cols-2 lg:items-start">
+                    <div class="grid gap-5 lg:grid-cols-2 lg:items-start" x-ignore>
                         ${complementares}
                     </div>` : ""}
                 </div>`;
@@ -2133,9 +2145,7 @@
             }
             // Vagas abertas (aberto) e Missas já realizadas (recolhido): estado padrão ao entrar na tela
             if (info && info.novaTela) restaurarCards();
-            medirListaAvisos();
-            medirListaVagas();
-            medirListasImpressora();
+            [lerListaAvisos(), lerListaVagas(), lerListasImpressora()].forEach(escrever => { if (escrever) escrever(); });
             if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { medirListaAvisos(); medirListaVagas(); medirListasImpressora(); });
             const temFolhaNova = Boolean(document.querySelector("#painel-trocas .folha-pendente"));
             if (info && info.novaTela && !temFolhaNova) imprimirComprovantes();

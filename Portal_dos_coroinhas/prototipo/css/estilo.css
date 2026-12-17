@@ -675,12 +675,118 @@ body[data-tema] { background-color: rgb(var(--fundo)); }
 }
 .folha-destaque .topo-secao { padding-top: 10px; }
 
-.link-topo { position: relative; }
-.link-topo::after {
-    content: ""; position: absolute; left: 14px; right: 14px; bottom: -13px; height: 2px; border-radius: 2px;
-    background: #fff; transform: scaleX(0); transition: transform .25s cubic-bezier(.2, .8, .2, 1);
+/* ---------------------------------------------------------------------------
+   Navegação principal (topo no desktop, barra inferior no celular)
+   Inativo: ícone em traço fino e neutro. Ativo: ícone preenchido na cor da
+   comunidade (vinho na SJT, azul na Matriz), 1px acima, e um filete que
+   desliza da aba anterior até a nova. Toque/clique: afundamento curto
+   (scale .95, 100ms). Hover (só mouse): leve mudança de tom, sem movimento.
+   Só transform, opacity, color, fill e stroke são animados.
+   data-chegando / data-saindo (js/app.js) seguram o estado anterior por um
+   quadro para que a troca de aba seja vista como transição.
+   --------------------------------------------------------------------------- */
+:root { --ritmo-nav: .2s cubic-bezier(.22, 1, .36, 1); }
+
+.aba-nav, .link-topo {
+    position: relative; -webkit-tap-highlight-color: transparent;
+    transition: color var(--ritmo-nav), transform var(--ritmo-nav);
 }
-.link-topo[aria-current="page"]::after { transform: scaleX(1); }
+.aba-nav:active, .link-topo:active { transform: scale(.95); transition-duration: .1s; }
+.aba-icone { transition: transform var(--ritmo-nav); }
+.aba-icone svg {
+    stroke-width: 1.6;
+    transition: fill var(--ritmo-nav), stroke-width var(--ritmo-nav), color var(--ritmo-nav);
+}
+
+/* Celular: barra inferior */
+.nav-inferior { position: relative; display: grid; grid-template-columns: repeat(var(--abas), minmax(0, 1fr)); }
+.aba-nav {
+    display: flex; min-height: 60px; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    padding: 0 4px; font-size: 11px; font-weight: 600; color: rgb(100 116 139);
+}
+.aba-rotulo { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aba-nav[aria-current="page"]:not([data-chegando]), .aba-nav[data-saindo] { color: rgb(var(--primaria)); }
+
+/* Ícones da barra do celular. Inativo: só contorno preto vivo, interior
+   vazado. Ativo: interior preenchido por completo na cor viva da comunidade
+   e todos os traços em branco vivo. Camadas (js/app.js): .aba-traco
+   (contorno preto) e, por cima, .aba-preenchimento, com duas cópias do
+   ícone: .aba-moldura (silhueta cheia na cor viva, com uma borda grossa da
+   mesma cor que passa um pouco da figura) e .aba-linhas (só os traços, em
+   branco, pintados por cima da cor). Assim o branco aparece inteiro, nos
+   detalhes internos e no contorno, que fica emoldurado pela cor mesmo sobre
+   a barra clara. Ao tocar, a camada colorida sobe de baixo para cima por
+   clip-path em 300ms enquanto a preta se recolhe de cima para baixo no mesmo
+   ritmo: a troca do contorno preto para o branco acompanha o preenchimento.
+   Ao sair da tela, o movimento se inverte (180ms). Só no celular: o topo do
+   desktop segue com as regras de .link-topo. */
+:root { --nav-viva: 29 78 216; }                   /* Matriz: azul vivo */
+body[data-tema="sjt"] { --nav-viva: 176 16 64; }   /* São Judas Tadeu: vinho vivo */
+@media (max-width: 1023.98px) {
+    .nav-inferior .aba-icone {
+        position: relative; display: grid; height: 28px; place-items: center;
+        transition: transform var(--ritmo-nav);
+    }
+    .aba-traco, .aba-preenchimento {
+        grid-area: 1 / 1; display: flex;
+        transition: clip-path .18s cubic-bezier(.22, 1, .36, 1);
+    }
+    .aba-nav .aba-icone svg {
+        color: #000; stroke: #000; stroke-width: 1.75; fill: none;
+        paint-order: fill stroke; transition: none;
+    }
+    .aba-preenchimento, .aba-preenchimento > span { display: grid; place-items: center; }
+    .aba-moldura, .aba-linhas { grid-area: 1 / 1; }
+    .aba-nav .aba-moldura svg { fill: rgb(var(--nav-viva)); stroke: rgb(var(--nav-viva)); stroke-width: 4.5; }
+    .aba-nav .aba-linhas svg { fill: none; stroke: #fff; stroke-width: 1.75; }
+    .aba-traco { clip-path: inset(0 0 0 0); }
+    .aba-preenchimento { clip-path: inset(100% 0 0 0); }
+    .aba-nav[aria-current="page"]:not([data-chegando]) .aba-traco,
+    .aba-nav[data-saindo] .aba-traco { clip-path: inset(0 0 100% 0); transition-duration: .3s; }
+    .aba-nav[aria-current="page"]:not([data-chegando]) .aba-preenchimento,
+    .aba-nav[data-saindo] .aba-preenchimento { clip-path: inset(0 0 0 0); transition-duration: .3s; }
+    .aba-nav[aria-current="page"]:not([data-chegando]) .aba-icone, .aba-nav[data-saindo] .aba-icone { transform: translateY(-1px); }
+    .aba-nav:active { transform: scale(.94); transition-duration: .1s; }
+}
+.indicador-nav {
+    position: absolute; top: 0; left: 0; height: 3px; width: calc(100% / var(--abas));
+    transform: translateX(calc(var(--aba-ativa) * 100%)); pointer-events: none;
+}
+.indicador-nav::before {
+    content: ""; position: absolute; top: 0; left: 50%; width: 28px; height: 3px; margin-left: -14px;
+    border-radius: 0 0 3px 3px; background: rgb(var(--primaria));
+}
+.nav-inferior[data-deslizando] .indicador-nav { transition: transform var(--ritmo-nav); }
+.nav-inferior[data-sem-ativa] .indicador-nav { opacity: 0; }
+.aba-nav:focus-visible { outline: 2px solid rgb(var(--primaria) / .55); outline-offset: -4px; border-radius: 10px; }
+
+/* Desktop: links do topo, sobre a faixa na cor da comunidade */
+.nav-topo { position: relative; }
+.link-topo { color: rgb(255 255 255 / .72); }
+.link-topo .aba-icone svg { color: rgb(255 255 255 / .6); fill: rgb(255 255 255 / 0); }
+.link-topo[aria-current="page"]:not([data-chegando]), .link-topo[data-saindo] { color: #fff; }
+.link-topo[aria-current="page"]:not([data-chegando]) .aba-icone, .link-topo[data-saindo] .aba-icone { transform: translateY(-1px); }
+.link-topo[aria-current="page"]:not([data-chegando]) .aba-icone svg, .link-topo[data-saindo] .aba-icone svg {
+    color: #fff; fill: rgb(255 255 255 / .22); stroke-width: 2;
+}
+.link-topo:focus-visible { outline: 2px solid rgb(255 255 255 / .7); outline-offset: 2px; }
+.indicador-topo {
+    position: absolute; left: 0; bottom: -13px; width: 100px; height: 2px; border-radius: 2px;
+    background: #fff; transform-origin: 0 50%; pointer-events: none; opacity: 0;
+    transform: translateX(var(--x, 0)) scaleX(var(--escala, 0));
+}
+.indicador-topo[data-visivel] { opacity: 1; }
+.indicador-topo[data-deslizando] { transition: transform var(--ritmo-nav); }
+
+@media (hover: hover) {
+    .aba-nav:not([aria-current="page"]):hover { color: rgb(51 65 85); }
+    .link-topo:not([aria-current="page"]):hover { color: rgb(255 255 255 / .92); }
+    .link-topo:not([aria-current="page"]):hover .aba-icone svg { color: rgb(255 255 255 / .85); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .aba-nav, .link-topo, .aba-icone, .aba-icone svg, .aba-traco, .aba-preenchimento, .nav-inferior[data-deslizando] .indicador-nav, .indicador-topo[data-deslizando] { transition: none; }
+    .aba-nav:active, .link-topo:active { transform: none; }
+}
 
 /* Cartões interativos: elevação leve ao passar o mouse */
 .cartao-elevar { transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s ease, border-color .22s ease; }
@@ -688,11 +794,25 @@ body[data-tema] { background-color: rgb(var(--fundo)); }
     html:not([data-rolando]) .cartao-elevar:hover { transform: translateY(-2px); box-shadow: var(--sombra-2); border-color: rgb(203 213 225); }
 }
 
-/* Entrada suave do conteúdo ao trocar de tela */
-@keyframes surgir { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.animar-entrada > * { animation: surgir .38s cubic-bezier(.2, .8, .2, 1) both; }
-.animar-entrada > *:nth-child(2) { animation-delay: .04s; }
-.animar-entrada > *:nth-child(3) { animation-delay: .08s; }
+/* Entrada suave do conteúdo ao trocar de tela: curta (220ms) e sem escalonar
+   os blocos, para a tela nova aparecer inteira logo após o toque */
+@keyframes surgir { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.animar-entrada > * { animation: surgir .22s cubic-bezier(.22, 1, .36, 1) both; }
+
+/* Troca de tela pelo gesto de arrastar (só no celular; js/app.js): a nova tela
+   entra pelo lado de onde veio o dedo, da direita ao avançar e da esquerda ao
+   voltar, em 220ms. Só transform e opacity; a <main> recorta a sobra lateral
+   (overflow-x: clip não cria rolagem nem afeta elementos fixos). */
+@keyframes entrar-avancando { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes entrar-voltando { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+@media (max-width: 1023.98px) {
+    #conteudo[data-gesto] { overflow-x: clip; }
+    #conteudo[data-gesto="avancar"] > * { animation: entrar-avancando .22s cubic-bezier(.22, 1, .36, 1) both; }
+    #conteudo[data-gesto="voltar"] > * { animation: entrar-voltando .22s cubic-bezier(.22, 1, .36, 1) both; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #conteudo[data-gesto] > * { animation: none; }
+}
 
 /* Gaveta do perfil (lateral) */
 .gaveta-fundo { transition: opacity .25s ease; }

@@ -7,7 +7,7 @@
     "use strict";
 
     // ------------------------------------------------------------------------
-    // Ícones: marcadores <i data-lucide> convertidos em SVG após cada desenho
+    // Ícones: <svg> do Lucide gerado como texto (com cache), já no desenho
     // ------------------------------------------------------------------------
     const ICONES = {
         casa: "house",
@@ -75,8 +75,32 @@
         baixar: "download",
     };
 
+    // O <svg> sai pronto, como texto, a partir dos dados do Lucide (lucide.icons),
+    // com os mesmos atributos que o createIcons poria. Antes, cada desenho de
+    // tela varria o documento e trocava cada <i data-lucide> por um <svg>: além
+    // do custo da troca, as mutações acordavam de novo os observadores do Alpine
+    // e do Tailwind (era boa parte da demora na passagem entre telas).
+    // Sem os dados do Lucide (CDN fora do ar), cai no marcador <i> de antes.
+    const ESPESSURA_ICONE = 1.9;
+    const svgsProntos = new Map();
+    const nomeLucide = nome => nome.replace(/(^|[-_\s]+)([a-z0-9])/gi, (_, __, letra) => letra.toUpperCase());
+    const atributoSeguro = valor => String(valor).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+    const noSvg = ([tag, atributos, filhos]) =>
+        `<${tag}${Object.entries(atributos || {}).map(([k, v]) => ` ${k}="${atributoSeguro(v)}"`).join("")}>${(filhos || []).map(noSvg).join("")}</${tag}>`;
+
+    function svgLucide(lucide, classe) {
+        const chave = `${lucide}|${classe}`;
+        if (svgsProntos.has(chave)) return svgsProntos.get(chave);
+        const dados = window.lucide && window.lucide.icons && window.lucide.icons[nomeLucide(lucide)];
+        if (!dados) return null;
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${ESPESSURA_ICONE}" stroke-linecap="round" stroke-linejoin="round" data-lucide="${lucide}" aria-hidden="true" class="${atributoSeguro(`lucide lucide-${lucide} ${classe}`.trim())}">${dados.map(noSvg).join("")}</svg>`;
+        svgsProntos.set(chave, svg);
+        return svg;
+    }
+
     function icone(nome, classe = "h-4 w-4") {
-        return `<i data-lucide="${ICONES[nome] || nome}" class="${classe}" aria-hidden="true"></i>`;
+        const lucide = ICONES[nome] || nome;
+        return svgLucide(lucide, classe) || `<i data-lucide="${lucide}" class="${classe}" aria-hidden="true"></i>`;
     }
 
     // Ícone que gira sem parar (ex.: "Aguardando"). O giro fica no invólucro
@@ -87,9 +111,11 @@
         return `<span class="giro">${icone(nome, classe)}</span>`;
     }
 
+    // Só converte o que ainda vier como marcador <i data-lucide> (ex.: ícone
+    // escrito à mão numa tela, ou Lucide carregado depois do desenho)
     function desenharIcones() {
-        if (window.lucide && typeof window.lucide.createIcons === "function") {
-            window.lucide.createIcons({ attrs: { "stroke-width": 1.9 } });
+        if (window.lucide && typeof window.lucide.createIcons === "function" && document.querySelector("i[data-lucide]")) {
+            window.lucide.createIcons({ attrs: { "stroke-width": ESPESSURA_ICONE } });
         }
         vigiarAnimacoes();
         vigiarListasInternas();
