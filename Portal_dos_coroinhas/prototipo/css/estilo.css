@@ -45,10 +45,10 @@ body[data-tema] { background-color: rgb(var(--fundo)); }
 [x-cloak] { display: none !important; }
 
 /* Barra superior na cor da comunidade (vinho na SJT, azul-marinho na Matriz) */
+/* Sem backdrop-filter: com o fundo 97% opaco o desfoque não aparecia, mas era
+   recalculado em toda a largura a cada quadro da rolagem (barra fixa) */
 .topo-vidro {
     background: rgb(var(--primaria-900) / .97);
-    -webkit-backdrop-filter: blur(14px) saturate(140%);
-    backdrop-filter: blur(14px) saturate(140%);
     box-shadow: 0 1px 0 rgba(15, 23, 42, .18), 0 6px 18px -12px rgba(15, 23, 42, .45);
 }
 .topo-vidro .entrada { border-color: rgba(255, 255, 255, .35); }
@@ -75,7 +75,8 @@ body[data-tema] { background-color: rgb(var(--fundo)); }
     transition: transform .22s cubic-bezier(.34, 1.56, .64, 1);
 }
 @media (hover: hover) {
-    #tela-inicio .superficie :is(button, a):hover svg, .interativo:hover svg { transform: scale(1.14) rotate(-5deg); }
+    /* sem hover enquanto a página rola (os cartões passam sob o mouse parado) */
+    html:not([data-rolando]) :is(#tela-inicio .superficie :is(button, a), .interativo):hover svg { transform: scale(1.14) rotate(-5deg); }
 }
 .icone-pop svg { animation: icone-pop .34s cubic-bezier(.34, 1.56, .64, 1); }
 @keyframes icone-pop {
@@ -117,9 +118,9 @@ body[data-tema] { background-color: rgb(var(--fundo)); }
 .sem-barra::-webkit-scrollbar { display: none; }
 /* Mão: gesto de arrastar para a esquerda (avançar); no fim da carteira,
    o gesto inverte para a direita (voltar aos cartões anteriores) */
-.mao-deslize { display: inline-flex; }
-.mao-deslize svg { animation: mao-avancar 1.7s ease-in-out infinite; }
-.mao-deslize.mao-voltar svg { animation-name: mao-voltar; }
+/* A animação fica no <span> (elemento HTML, animado na GPU), não no <svg> */
+.mao-deslize { display: inline-flex; animation: mao-avancar 1.7s ease-in-out infinite; }
+.mao-deslize.mao-voltar { animation-name: mao-voltar; }
 @keyframes mao-avancar {
     0% { transform: translateX(8px) rotate(4deg); opacity: 0; }
     15% { opacity: 1; }
@@ -132,7 +133,7 @@ body[data-tema] { background-color: rgb(var(--fundo)); }
     65% { transform: translateX(8px) rotate(8deg); opacity: 1; }
     100% { transform: translateX(8px) rotate(8deg); opacity: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .mao-deslize svg { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .mao-deslize { animation: none; } }
 
 /* Histórico: zebrado uniforme e filtro por função */
 #lista-historico > li { background-color: #fff; }
@@ -142,8 +143,11 @@ body[data-tema] { background-color: rgb(var(--fundo)); }
 .chip-filtro[aria-pressed="true"] { outline: 2px solid rgb(var(--primaria)); outline-offset: 2px; }
 .filtros-funcao[data-ativo="sim"] .chip-filtro[aria-pressed="false"] { opacity: .5; }
 
-/* Ícone "aguardando": giro lento e contínuo (pausa durante o "pop" do clique) */
-.icone-aguardando:not(.icone-pop) svg { animation: girar-lento 2.6s linear infinite; }
+/* Ícone "aguardando": giro lento e contínuo (pausa durante o "pop" do clique).
+   O giro fica no invólucro .giro (UI.iconeGiro) e não no <svg>: assim roda na GPU,
+   sem recalcular estilos a cada quadro. */
+.giro { display: inline-flex; }
+.icone-aguardando:not(.icone-pop) .giro { animation: girar-lento 2.6s linear infinite; }
 @keyframes girar-lento { to { transform: rotate(360deg); } }
 
 /* Linha do tempo dos pedidos de troca: concluída, atual, recusada, futura */
@@ -154,13 +158,29 @@ body[data-tema] { background-color: rgb(var(--fundo)); }
 .etapa-troca[data-estado="feito"] .trilho-etapa { background: rgb(5 150 105 / .5); }
 .etapa-troca[data-estado="feito"] .texto-etapa { color: rgb(4 120 87); }
 .etapa-troca[data-estado="atual"] .marcador-etapa { background: rgb(255 251 235); border-color: rgb(217 119 6); color: rgb(180 83 9); }
-.etapa-troca[data-estado="atual"] .marcador-etapa svg { animation: girar-lento 2.6s linear infinite; }
+.etapa-troca[data-estado="atual"] .marcador-etapa .giro { animation: girar-lento 2.6s linear infinite; }
 .etapa-troca[data-estado="atual"] .texto-etapa { color: rgb(180 83 9); }
 .etapa-troca[data-estado="recusado"] .marcador-etapa { background: rgb(225 29 72); border-color: rgb(225 29 72); }
 .etapa-troca[data-estado="recusado"] .texto-etapa { color: rgb(190 18 60); }
 .etapa-troca:is([data-estado="cancelado"], [data-estado="ignorado"]) .marcador-etapa { background: rgb(241 245 249); color: rgb(100 116 139); }
 .etapa-troca[data-estado="futuro"] .marcador-etapa { border-style: dashed; }
-@media (prefers-reduced-motion: reduce) { .icone-aguardando svg, .etapa-troca .marcador-etapa svg { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .icone-aguardando .giro, .etapa-troca .marcador-etapa .giro { animation: none !important; } }
+/* Animações contínuas fora da tela ficam pausadas (UI.vigiarAnimacoes) */
+.giro[data-fora-da-tela], .mao-deslize[data-fora-da-tela] { animation-play-state: paused !important; }
+/* ...e também durante a rolagem (data-rolando no <html>, js/interacao.js):
+   um ícone girando dentro do papel da impressora obrigava a GPU a refazer, a
+   cada quadro, a máscara do picote, a sombra do papel e o desfoque das barras.
+   O giro é lento, então a pausa de um instante não se nota. */
+[data-rolando] :is(.giro, .mao-deslize) { animation-play-state: paused !important; }
+
+/* Listas internas da página (missas realizadas, histórico, impressora, escalas):
+   com overscroll-behavior: contain o Chrome prende o gesto na lista, mesmo
+   quando ela não tem o que rolar, e a página não se move ("trava").
+   - Lista que não transborda (data-sem-transbordo, js/ui.js) devolve a rolagem.
+   - No toque, ao chegar no fim da lista o gesto continua na página.
+   No desktop, lista que transborda continua contida (a roda não "escapa"). */
+#conteudo .overscroll-contain[data-sem-transbordo] { overscroll-behavior-y: auto; }
+@media (pointer: coarse) { #conteudo .overscroll-contain { overscroll-behavior-y: auto; } }
 
 /* ---- Mini impressora térmica (painel "Trocas e substituições") ----
    Só o cabeçote é "equipamento": painel frontal fosco (título, visor com
@@ -503,7 +523,7 @@ body[data-tema] { background-color: rgb(var(--fundo)); }
 /* Cartões interativos: elevação leve ao passar o mouse */
 .cartao-elevar { transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s ease, border-color .22s ease; }
 @media (hover: hover) {
-    .cartao-elevar:hover { transform: translateY(-2px); box-shadow: var(--sombra-2); border-color: rgb(203 213 225); }
+    html:not([data-rolando]) .cartao-elevar:hover { transform: translateY(-2px); box-shadow: var(--sombra-2); border-color: rgb(203 213 225); }
 }
 
 /* Entrada suave do conteúdo ao trocar de tela */

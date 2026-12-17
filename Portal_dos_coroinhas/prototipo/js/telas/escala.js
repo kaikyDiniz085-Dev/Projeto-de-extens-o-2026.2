@@ -26,7 +26,7 @@
             const verificacao = Regras.podeAssumir(ctx.estado, { missa, posicao }, ctx.membro);
             if (Regras.candidaturaPendente(ctx.estado, posicao.id, ctx.membro.id)) {
                 // Pedido de vaga enviado: só o ícone de espera (rótulo acessível no title)
-                complemento = `<span class="interativo icone-aguardando inline-flex items-center text-amber-600" role="img" aria-label="Aguardando aprovação da coordenação" title="Aguardando aprovação da coordenação" data-isolar-clique>${icone("carregando", "h-[22px] w-[22px]")}</span>`;
+                complemento = `<span class="interativo icone-aguardando inline-flex items-center text-amber-600" role="img" aria-label="Aguardando aprovação da coordenação" title="Aguardando aprovação da coordenação" data-isolar-clique>${UI.iconeGiro("carregando", "h-[22px] w-[22px]")}</span>`;
             } else if (verificacao.ok) {
                 complemento = `<button type="button" class="btn btn-suave btn-sm" data-acao="assumir-vaga" data-id="${posicao.id}">Assumir</button>`;
             }

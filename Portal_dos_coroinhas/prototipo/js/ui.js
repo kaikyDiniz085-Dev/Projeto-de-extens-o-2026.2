@@ -79,10 +79,47 @@
         return `<i data-lucide="${ICONES[nome] || nome}" class="${classe}" aria-hidden="true"></i>`;
     }
 
+    // Ícone que gira sem parar (ex.: "Aguardando"). O giro fica no invólucro
+    // <span class="giro"> e não no <svg>: animação de transform em elemento HTML
+    // roda na GPU, enquanto no <svg> o navegador recalcula estilos a cada quadro
+    // (era a principal causa do atraso na rolagem).
+    function iconeGiro(nome, classe = "h-4 w-4") {
+        return `<span class="giro">${icone(nome, classe)}</span>`;
+    }
+
     function desenharIcones() {
         if (window.lucide && typeof window.lucide.createIcons === "function") {
             window.lucide.createIcons({ attrs: { "stroke-width": 1.9 } });
         }
+        vigiarAnimacoes();
+        vigiarListasInternas();
+    }
+
+    // Animações contínuas (giro e mão da carteira) ficam pausadas enquanto
+    // estão fora da tela; voltam a rodar quando aparecem (css: [data-fora-da-tela]).
+    // Atributo, não classe, para não acionar o Tailwind CDN.
+    let observadorAnimacoes = null;
+    function vigiarAnimacoes() {
+        if (!("IntersectionObserver" in window)) return;
+        if (observadorAnimacoes) observadorAnimacoes.disconnect();
+        observadorAnimacoes = new IntersectionObserver(entradas => {
+            entradas.forEach(e => e.target.toggleAttribute("data-fora-da-tela", !e.isIntersecting));
+        }, { rootMargin: "100px 0px" });
+        document.querySelectorAll("#app .giro, #app .mao-deslize").forEach(el => observadorAnimacoes.observe(el));
+    }
+
+    // Listas internas da página (overscroll-contain): o Chrome segura a rolagem
+    // na lista mesmo quando ela não tem o que rolar, e a página "trava" se o
+    // gesto começa sobre ela. Lista que não transborda recebe data-sem-transbordo
+    // e devolve a rolagem para a página (css). Reavalia quando o tamanho muda.
+    let observadorListas = null;
+    function vigiarListasInternas() {
+        if (!("ResizeObserver" in window)) return;
+        if (observadorListas) observadorListas.disconnect();
+        observadorListas = new ResizeObserver(entradas => entradas.forEach(({ target: lista }) => {
+            lista.toggleAttribute("data-sem-transbordo", lista.scrollHeight <= lista.clientHeight + 1);
+        }));
+        document.querySelectorAll("#conteudo .overscroll-contain").forEach(lista => observadorListas.observe(lista));
     }
 
     // ------------------------------------------------------------------------
@@ -525,6 +562,7 @@
     window.UI = {
         icone,
         desenharIcones,
+        iconeGiro,
         esc,
         capitalizar,
         nomeExibicao,

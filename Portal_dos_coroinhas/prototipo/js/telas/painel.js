@@ -140,7 +140,8 @@
     // rótulo fica no aria-label e no title)
     // isolar = false: o clique no ícone segue para a fileira (ex.: abre os detalhes)
     function iconeEstado(nomeIcone, rotulo, cor, extra = "", tamanho = "h-[22px] w-[22px]", isolar = true) {
-        return `<span class="interativo inline-flex shrink-0 ${isolar ? "cursor-default" : "cursor-pointer"} items-center justify-center ${cor} ${extra}" role="img" aria-label="${esc(rotulo)}" title="${esc(rotulo)}" ${isolar ? "data-isolar-clique" : ""}>${icone(nomeIcone, tamanho)}</span>`;
+        const desenho = nomeIcone === "carregando" ? UI.iconeGiro(nomeIcone, tamanho) : icone(nomeIcone, tamanho);
+        return `<span class="interativo inline-flex shrink-0 ${isolar ? "cursor-default" : "cursor-pointer"} items-center justify-center ${cor} ${extra}" role="img" aria-label="${esc(rotulo)}" title="${esc(rotulo)}" ${isolar ? "data-isolar-clique" : ""}>${desenho}</span>`;
     }
 
     // "Confirmado" é exibido só como símbolo verde (com rótulo acessível)
@@ -553,7 +554,7 @@
                 ${etapas.map((e, i) => `
                     <li class="etapa-troca min-w-0" data-estado="${e.estado}" aria-label="${esc(`${e.titulo}: ${e.texto} (${DESCRICAO_ETAPA[e.estado]})`)}">
                         <span class="flex items-center" aria-hidden="true">
-                            <span class="marcador-etapa">${ICONE_ETAPA[e.estado] ? icone(ICONE_ETAPA[e.estado], "h-3 w-3") : ""}</span>
+                            <span class="marcador-etapa">${ICONE_ETAPA[e.estado] ? (e.estado === "atual" ? UI.iconeGiro : icone)(ICONE_ETAPA[e.estado], "h-3 w-3") : ""}</span>
                             ${i < etapas.length - 1 ? `<span class="trilho-etapa"></span>` : ""}
                         </span>
                         <span class="mt-1.5 block truncate pr-2 text-[11.5px] font-bold leading-tight text-slate-900" aria-hidden="true">${e.titulo}</span>

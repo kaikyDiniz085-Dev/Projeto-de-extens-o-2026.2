@@ -124,9 +124,37 @@
     // Libera o áudio no primeiro gesto (e mantém retomado depois)
     ["pointerdown", "keydown"].forEach(tipo => document.addEventListener(tipo, liberarAudio, true));
 
+    // Rolagem em andamento: atributo data-rolando no <html> desde o início do gesto
+    // (dedo na tela ou roda do mouse) até 250 ms depois do último movimento.
+    // Enquanto ela existe, o CSS pausa os ícones que giram e suspende o hover
+    // dos cartões (sem isso, cada quadro da rolagem redesenhava o papel da
+    // impressora e as barras), e o som de hover não toca para cartões que
+    // passam sob o mouse. Com o dedo na tela o atributo não sai: em celulares
+    // lentos os eventos de rolagem chegam espaçados e ele ficaria piscando.
+    // É atributo, não classe, para não acionar o Tailwind CDN (que observa
+    // mudanças de classe e recompilaria o CSS na primeira rolagem).
+    const raiz = document.documentElement;
+    let fimRolagem = 0;
+    let dedoNaTela = false;
+    const rolando = () => raiz.hasAttribute("data-rolando");
+    function rolagemAtiva() {
+        if (!rolando()) raiz.setAttribute("data-rolando", "");
+        clearTimeout(fimRolagem);
+        if (!dedoNaTela) fimRolagem = setTimeout(() => raiz.removeAttribute("data-rolando"), 250);
+    }
+    const passivo = { passive: true, capture: true };
+    document.addEventListener("scroll", rolagemAtiva, passivo);
+    document.addEventListener("wheel", rolagemAtiva, passivo);
+    document.addEventListener("touchstart", () => { dedoNaTela = true; }, passivo);
+    document.addEventListener("touchmove", () => { if (!rolando()) rolagemAtiva(); }, passivo);
+    ["touchend", "touchcancel"].forEach(tipo => document.addEventListener(tipo, () => {
+        dedoNaTela = false;
+        if (rolando()) rolagemAtiva(); // agenda a saída (a inércia renova)
+    }, passivo));
+
     // Hover: apenas mouse (no toque não existe hover), sem repetir dentro do mesmo alvo
     document.addEventListener("pointerover", evento => {
-        if (evento.pointerType !== "mouse") return;
+        if (evento.pointerType !== "mouse" || rolando()) return;
         const el = alvoInterativo(evento);
         if (!el || (evento.relatedTarget && el.contains(evento.relatedTarget))) return;
         const agora = performance.now();
