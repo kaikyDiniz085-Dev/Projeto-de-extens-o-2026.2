@@ -3,7 +3,7 @@
 **Última atualização:** 16/12/2026
 
 ## Onde parei (Página inicial):
-* [CSS separado em `css/estilo.css` e impressão da folha nova na mini impressora concluídos; próximo passo: deixar os ícones do card da missa linkados]
+* [lentidão e travamentos na rolagem corrigidos (desktop e celular); próximo passo: deixar os ícones do card da missa linkados]
 
 
 ## Próximas modificações na tela inicial:
@@ -20,6 +20,8 @@
 - [x] lista de "missas já realizadas" mostrando no máximo 3 missas por vez, com barra de rolagem discreta a partir da 4ª
 - [x] CSS do protótipo separado do `index.html` em `prototipo/css/estilo.css` (sem mudança visual)
 - [x] folha de um pedido novo de troca/substituição fica guardada no cabeçote e só é impressa quando o usuário chega perto da mini impressora (saída de 2,5 s, LED piscando, visor "Imprimindo" e som); rolar de novo não reimprime, só o botão do cabeçote
+- [x] lentidão ao rolar corrigida: os ícones que giram ("Aguardando" e etapa atual da troca) agora animam na GPU e pausam fora da tela e durante a rolagem; hover e som de hover suspensos enquanto a página rola; barra superior sem desfoque (era invisível com o fundo 97% opaco)
+- [x] travamento ao rolar corrigido: listas internas (impressora, missas realizadas, histórico, minhas escalas) não prendem mais o gesto; no celular, ao chegar no fim da lista a rolagem continua na página
 
 
 ## Observações / Lembretes técnicos (geral):
@@ -27,5 +29,4 @@
 * [Na primeira inicialização real do usuário o guia deve orientar e mostrar todas as funcionalidades do portal]
 * [Permitir que o usuário do mobile acesse as telas do portal tanto clicando no ícone da tela como arrastando para a esquerda-direita e direita-esquerda]
 * [Alterar a interação dos ícones que identificam as telas (está muito clichê)]
-* [Identificar e solucionar o delay ao rolar a tela (até o momento eu testei somente na tela inicial)]
 * [Para testar localmente, servir a pasta `Portal_dos_coroinhas/` (não só `prototipo/`): o protótipo usa uma imagem de `../frontend_sao_judas/img/`]
