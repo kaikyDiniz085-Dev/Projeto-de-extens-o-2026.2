@@ -382,7 +382,8 @@
     // ------------------------------------------------------------------------
     // Ficha cadastral (consulta da coordenação, só leitura)
     // ------------------------------------------------------------------------
-    function htmlFicha(membro, membros) {
+    // eu = true quando a coordenação abre a própria ficha (textos em "você")
+    function htmlFicha(membro, membros, eu = false) {
         const p = perfilDe(membro);
         const e = p.endereco || {};
         const vazio = '<span class="text-slate-400">Não informado</span>';
@@ -419,7 +420,9 @@
                     ${linha("Escolaridade", esc(p.escolaridade))}
                     ${linha("Endereço", endereco)}
                 </dl>
-                <p class="text-xs leading-relaxed text-slate-500">${p.atualizadoEm ? `Atualizado pelo próprio membro em ${esc(UI.dataHora(p.atualizadoEm))}.` : "O membro ainda não preencheu o perfil."}</p>
+                <p class="text-xs leading-relaxed text-slate-500">${p.atualizadoEm
+                    ? `Atualizado ${eu ? "por você" : "pelo próprio membro"} em ${esc(UI.dataHora(p.atualizadoEm))}.`
+                    : eu ? "Você ainda não preencheu o perfil." : "O membro ainda não preencheu o perfil."}</p>
             </div>`;
     }
 
@@ -430,9 +433,9 @@
         if (!membro) return;
         UI.abrirModal({
             titulo: "Ficha cadastral",
-            subtitulo: "Dados preenchidos pelo membro no perfil",
+            subtitulo: membro.id === ctx.membro.id ? "Dados preenchidos por você no perfil" : "Dados preenchidos pelo membro no perfil",
             largura: "max-w-xl",
-            corpo: htmlFicha(membro, ctx.estado.membros)
+            corpo: htmlFicha(membro, ctx.estado.membros, membro.id === ctx.membro.id)
         });
     });
 

@@ -47,9 +47,9 @@
 
     // Funções com os nomes do sistema original, em formato legível (MESTRE -> Mestre)
     const rotuloFuncao = funcao => { const f = String(funcao || ""); return f.charAt(0) + f.slice(1).toLowerCase(); };
-    // Etiqueta neutra e uniforme (Ajuste 12): cores por função só no Histórico
+    // Nome da função só com tipografia (sem caixa nem contorno); cores por função só no Histórico
     function chipFuncao(funcao) {
-        return `<span class="chip-funcao inline-flex shrink-0 items-center rounded-md bg-slate-100 px-2 py-0.5 text-[13px] font-semibold text-slate-900 ring-1 ring-inset ring-slate-300/70">${esc(rotuloFuncao(funcao))}</span>`;
+        return `<span class="chip-funcao inline-flex shrink-0 items-center text-[13px] font-semibold text-slate-900">${esc(rotuloFuncao(funcao))}</span>`;
     }
 
     function dispensados(ctx) {
@@ -107,18 +107,24 @@
         const aprovadas = ctx.estado.trocas.filter(t => t.status === "APROVADO" &&
             ((t.posicaoOrigemId === posicao.id && t.substitutoId === posicao.membroId) ||
              (t.posicaoDestinoId === posicao.id && t.solicitanteId === posicao.membroId)));
+        // Quando o outro lado é o próprio usuário, o texto fala com ele ("você", "seu lugar")
+        const souEu = membro => Boolean(membro) && membro.id === ctx.membro.id;
+        const noLugarDe = membro => souEu(membro) ? "no seu lugar" : `no lugar de ${nomeLista(membro)}`;
         const troca = aprovadas[aprovadas.length - 1];
         if (troca) {
             const outro = Estado.buscarMembro(ctx.estado, troca.substitutoId === posicao.membroId ? troca.solicitanteId : troca.substitutoId);
-            return { rotulo: `${troca.tipo === "Troca" ? "Missa assumida em troca com" : "Missa assumida em substituição de"} ${nomeLista(outro)}`, pedidoId: troca.id };
+            const rotulo = troca.tipo === "Troca"
+                ? `Missa assumida em troca com ${souEu(outro) ? "você" : nomeLista(outro)}`
+                : souEu(outro) ? "Missa assumida no seu lugar (substituição)" : `Missa assumida em substituição de ${nomeLista(outro)}`;
+            return { rotulo, pedidoId: troca.id };
         }
         const vaga = Regras.listaCandidaturas(ctx.estado).find(c => c.posicaoId === posicao.id && c.membroId === posicao.membroId && c.status === "APROVADO");
         if (vaga) {
             const titular = vaga.titularId ? Estado.buscarMembro(ctx.estado, vaga.titularId) : null;
-            return { rotulo: titular ? `Vaga assumida no lugar de ${nomeLista(titular)}` : "Vaga aberta assumida", pedidoId: vaga.id };
+            return { rotulo: titular ? `Vaga assumida ${noLugarDe(titular)}` : "Vaga aberta assumida", pedidoId: vaga.id };
         }
         const falta = ctx.estado.faltas.find(f => f.posicaoId === posicao.id && f.assumidoPorId === posicao.membroId);
-        if (falta) return { rotulo: `Vaga assumida no lugar de ${nomeLista(Estado.buscarMembro(ctx.estado, falta.membroId))}`, pedidoId: null };
+        if (falta) return { rotulo: `Vaga assumida ${noLugarDe(Estado.buscarMembro(ctx.estado, falta.membroId))}`, pedidoId: null };
         return null;
     }
 
@@ -144,34 +150,81 @@
         return `<span class="interativo inline-flex shrink-0 ${isolar ? "cursor-default" : "cursor-pointer"} items-center justify-center ${cor} ${extra}" role="img" aria-label="${esc(rotulo)}" title="${esc(rotulo)}" ${isolar ? "data-isolar-clique" : ""}>${desenho}</span>`;
     }
 
-    // "Confirmado" é exibido só como símbolo verde (com rótulo acessível)
-    function iconeConfirmado(rotulo = "Confirmado", tamanho = "h-[22px] w-[22px]", isolar = true, extra = "") {
-        return iconeEstado("sucesso", rotulo, "text-emerald-600", extra, tamanho, isolar);
+    // "Confirmado": indicador fixo de status, já preenchido de verde (css
+    // .icone-confirmado). Não é botão, não anima e não se desmarca; o clique
+    // segue para a fileira/cartão em volta (ex.: abrir os detalhes da missa).
+    function iconeConfirmado(rotulo = "Confirmado", tamanho = "h-[22px] w-[22px]") {
+        return `<span class="icone-confirmado estado-confirmado inline-flex shrink-0 items-center justify-center text-emerald-600" role="img" aria-label="${esc(rotulo)}" title="${esc(rotulo)}">${icone("sucesso", tamanho)}</span>`;
     }
 
-    function iconesSituacao(ctx, posicao) {
+    // "Confirmado" no cartão da missa: o mesmo verde preenchido (fixo, sem
+    // animação de preenchimento), mas é botão: pulso leve no clique (css
+    // .botao-confirmado) e abre os detalhes daquela missa.
+    function botaoConfirmado(posicao) {
+        return `<button type="button" class="botao-confirmado estado-confirmado -m-1.5 inline-flex shrink-0 items-center justify-center rounded-full p-1.5 text-emerald-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria/40" data-acao="detalhe-missa" data-id="${posicao.id}" aria-label="Confirmado. Ver detalhes da missa" title="Ver detalhes da missa">${icone("sucesso", "h-[22px] w-[22px]")}</button>`;
+    }
+
+    // Ícone de estado clicável: mesmo visual do iconeEstado, mas é um botão que
+    // leva a algum lugar (folha do pedido na impressora, vaga no card "Vagas
+    // abertas" ou detalhes da missa)
+    const FUNDO_HOVER = {
+        "text-amber-600": "hover:bg-amber-50",
+        "text-rose-600": "hover:bg-rose-50",
+        "text-primaria": "hover:bg-primaria-50"
+    };
+    function botaoEstado(nomeIcone, rotulo, cor, extra, destino) {
+        const desenho = nomeIcone === "carregando" ? UI.iconeGiro(nomeIcone, "h-[22px] w-[22px]") : icone(nomeIcone, "h-[22px] w-[22px]");
+        const atributos = destino.pedidoId ? `data-acao="ir-pedido" data-pedido="${destino.pedidoId}"`
+            : destino.vagaId ? `data-acao="ir-vaga" data-id="${destino.vagaId}"`
+            : `data-acao="detalhe-missa" data-id="${destino.posicaoId}"`;
+        return `<button type="button" class="interativo ${extra} -m-1.5 inline-flex shrink-0 items-center justify-center rounded-full p-1.5 ${cor} transition-colors ${FUNDO_HOVER[cor] || ""} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria/40" ${atributos} aria-label="${esc(rotulo)}" title="${esc(rotulo)}">${desenho}</button>`;
+    }
+
+    // linkar = true no cartão da missa: todos os ícones levam a algum lugar.
+    // No modal de detalhes (linkar = false) só os que levam à folha do pedido
+    // são botões; os demais continuam só animando (o modal já está aberto).
+    function iconesSituacao(ctx, posicao, linkar = false) {
         const { andamento, falta } = situacaoPosicao(ctx, posicao);
         const icones = [];
-        if (falta) icones.push(iconeEstado("xCirculo", "Falta informada", "text-rose-600", "estado-falta"));
+        const paraDetalhes = { posicaoId: posicao.id };
+        if (falta) {
+            // Falta informada: leva à sua vaga no card "Vagas abertas" (quem se dispôs
+            // e a coordenação); missa já passada: detalhes da missa
+            const local = Estado.localizarPosicao(ctx.estado, posicao.id);
+            if (local && !Estado.missaJaAconteceu(local.missa)) icones.push(botaoEstado("xCirculo", "Falta informada. Ver a vaga em Vagas abertas", "text-rose-600", "estado-falta", { vagaId: posicao.id }));
+            else if (linkar) icones.push(botaoEstado("xCirculo", "Falta informada. Ver detalhes da missa", "text-rose-600", "estado-falta", paraDetalhes));
+            else icones.push(iconeEstado("xCirculo", "Falta informada", "text-rose-600", "estado-falta"));
+        }
         if (andamento) {
+            // Aguardando: leva à folha do pedido em andamento (linha do tempo)
+            // (só quando a folha está no painel deste membro: ele pediu ou foi chamado)
             const rotulo = andamento.status === "AGUARDANDO_COORDENACAO" ? "Aguardando aprovação da coordenação" : "Aguardando resposta do colega";
-            icones.push(iconeEstado("carregando", rotulo, "text-amber-600", "icone-aguardando estado-aguardando"));
+            const temFolha = [andamento.solicitanteId, andamento.substitutoId].includes(ctx.membro.id);
+            icones.push(temFolha
+                ? botaoEstado("carregando", `${rotulo}. Ver o andamento do pedido`, "text-amber-600", "icone-aguardando estado-aguardando", { pedidoId: andamento.id })
+                : iconeEstado("carregando", rotulo, "text-amber-600", "icone-aguardando estado-aguardando"));
         }
         if (!icones.length) {
             const cobertura = origemCobertura(ctx, posicao);
             // Missa recebida por troca/substituição/vaga: setas (o botão Solicitar usa outro ícone).
             // Com pedido registrado, o ícone é um botão que leva à linha do tempo do pedido.
             if (cobertura && cobertura.pedidoId) {
-                const rotulo = `${cobertura.rotulo}. Ver o andamento do pedido`;
-                icones.push(`<button type="button" class="interativo estado-troca -m-1.5 inline-flex shrink-0 items-center justify-center rounded-full p-1.5 text-primaria transition-colors hover:bg-primaria-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria/40" data-acao="ir-pedido" data-pedido="${cobertura.pedidoId}" aria-label="${esc(rotulo)}" title="${esc(rotulo)}">${icone("troca", "h-[22px] w-[22px]")}</button>`);
-            } else if (cobertura) icones.push(iconeEstado("troca", cobertura.rotulo, "text-primaria", "estado-troca"));
-            else if (posicao.status === "CONFIRMADO") icones.push(iconeConfirmado());
-            else icones.push(selo(posicao.status));
+                icones.push(botaoEstado("troca", `${cobertura.rotulo}. Ver o andamento do pedido`, "text-primaria", "estado-troca", { pedidoId: cobertura.pedidoId }));
+            } else if (cobertura) {
+                icones.push(linkar
+                    ? botaoEstado("troca", `${cobertura.rotulo}. Ver detalhes da missa`, "text-primaria", "estado-troca", paraDetalhes)
+                    : iconeEstado("troca", cobertura.rotulo, "text-primaria", "estado-troca"));
+            } else if (posicao.status === "CONFIRMADO") {
+                // Confirmado: no cartão é botão (abre os detalhes); no modal, só indicador
+                icones.push(linkar ? botaoConfirmado(posicao) : iconeConfirmado());
+            } else icones.push(selo(posicao.status));
         }
         return `<span class="flex items-center gap-2">${icones.join("")}</span>`;
     }
     // Contador discreto, proporcional à altura do título
     const contadorDiscreto = n => `<span class="inline-flex h-5 min-w-[22px] items-center justify-center rounded-md bg-primaria-50 px-1.5 text-[12px] font-semibold leading-none tabular-nums text-primaria-900 ring-1 ring-inset ring-primaria-700/15">${n}</span>`;
+    // Versão menor para os títulos dos cards (avisos, vagas e realizadas), proporcional ao título de 15px
+    const contadorCard = n => `<span class="contador-card inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-md bg-primaria-50 px-1.5 text-[11px] font-semibold leading-none tabular-nums text-primaria-900 ring-1 ring-inset ring-primaria-700/15">${n}</span>`;
 
     // ------------------------------------------------------------------------
     // Modal de detalhes: liturgia, cor, prefácio, missal e todos os escalados
@@ -194,11 +247,13 @@
         const titular = Estado.buscarMembro(ctx.estado, posicao.membroId);
         const secao = (texto, extra = "") => `<h4 class="mb-2 flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.06em] text-slate-700">${texto}${extra}</h4>`;
 
-        // Equipe: função | pessoa | destaque/status
+        // Equipe: função | pessoa | destaque/status.
+        // A linha da posição consultada fica realçada; a marca "Você" vai só
+        // na linha do próprio usuário (nunca "este membro").
         const equipe = missa.posicoes.map(p => {
             const membro = Estado.buscarMembro(ctx.estado, p.membroId);
             const destaque = p.membroId === posicao.membroId;
-            const rotuloDestaque = p.membroId === ctx.membro.id ? "Você" : "Este membro";
+            const eu = !!p.membroId && p.membroId === ctx.membro.id;
             // Troca, substituição ou vaga assumida nesta posição
             const cobertura = origemCobertura(ctx, p);
             return `
@@ -210,7 +265,7 @@
                     </span>
                     <span class="flex items-center gap-1.5">
                         ${cobertura ? iconeEstado("troca", cobertura.rotulo, "text-primaria", "estado-troca", "h-4 w-4") : ""}
-                        ${destaque ? `<span class="marca-voce inline-flex h-4 items-center rounded bg-primaria-50 px-1 text-[9.5px] font-semibold uppercase leading-none tracking-[0.06em] text-primaria-900 ring-1 ring-inset ring-primaria-700/20">${rotuloDestaque}</span>` : ""}
+                        ${eu ? UI.marca("Você", "marca-voce") : ""}
                         ${p.status !== "CONFIRMADO" ? statusHistoricoCor(missa, p) : ""}
                     </span>
                 </li>`;
@@ -222,13 +277,13 @@
                 <dd class="min-w-0 text-[13px] leading-relaxed text-slate-900">${valor}</dd>
             </div>`;
 
+        // Sem botão "Fechar": a saída é só o X do topo (ou clicar fora / Esc).
+        // O rodapé só aparece quando há uma ação; ela ocupa a largura toda.
         const rodape = origem
-            ? `<button type="button" class="btn btn-secundario" data-acao="fechar-modal">Fechar</button>
-               <button type="button" class="btn btn-primario" data-acao="abrir-historico" data-id="${origem.membroId}" data-mes="${origem.mes}">${icone("esquerda")}Voltar ao histórico</button>`
+            ? `<button type="button" class="btn btn-primario" data-acao="abrir-historico" data-id="${origem.membroId}" data-mes="${origem.mes}">${icone("esquerda")}Voltar ao histórico</button>`
             : agir
-                ? `<button type="button" class="btn btn-secundario" data-acao="fechar-modal">Fechar</button>
-                   <button type="button" class="btn btn-primario" data-acao="${acaoSolicitar}" data-id="${posicao.id}">${icone("enviar")}Solicitar</button>`
-                : `<button type="button" class="btn btn-secundario" data-acao="fechar-modal">Fechar</button>`;
+                ? `<button type="button" class="btn btn-primario" data-acao="${acaoSolicitar}" data-id="${posicao.id}">${icone("enviar")}Solicitar</button>`
+                : "";
 
         UI.abrirModal({
             titulo: "Detalhes da missa",
@@ -273,7 +328,8 @@
                         <ul class="divide-y divide-borda-suave overflow-hidden rounded-xl border border-borda bg-white">${equipe}</ul>
                     </section>
                 </div>`,
-            rodape
+            rodape,
+            rodapeDistribuido: true
         });
     }
 
@@ -290,11 +346,11 @@
         const recebidos = ctx.estado.trocas.filter(t => t.substitutoId === ctx.membro.id && t.status === "AGUARDANDO_COLEGA").length;
         const avisos = meus.filter(t => (t.status === "REPROVADO" && !lidos.includes(`RECUSA_${t.id}`)) ||
             (Regras.semRespostaHaMaisDeUmaHora(t) && !lidos.includes(`ATRASO1H_${t.id}`) &&
-                !meus.some(o => (o.status === "APROVADO" || o.status === "AGUARDANDO_COORDENACAO") && o.posicaoOrigemId === t.posicaoOrigemId))).length +
-            vagasReprovadas(ctx).length;
-        // Vagas que o membro ainda não pediu
+                !meus.some(o => (o.status === "APROVADO" || o.status === "AGUARDANDO_COORDENACAO") && o.posicaoOrigemId === t.posicaoOrigemId))).length;
+        // Vagas que o membro ainda não pediu e pedidos de vaga reprovados (card "Vagas abertas")
         const vagas = Regras.vagasCompativeis(ctx.estado, ctx.membro)
             .filter(({ posicao }) => !Regras.candidaturaPendente(ctx.estado, posicao.id, ctx.membro.id)).length;
+        const vagasRecusadas = vagasReprovadas(ctx).length;
         let chamadas = 0;
         if (ctx.cerimoniario) {
             chamadas = ctx.estado.missas.filter(m => Estado.missaJaAconteceu(m) &&
@@ -302,7 +358,7 @@
                 !ctx.estado.relatorios.some(r => r.missaId === m.id && r.status !== "RECUSADO")).length +
                 ctx.estado.relatorios.filter(r => r.cerimoniarioId === ctx.membro.id && r.status === "RECUSADO").length;
         }
-        return { recebidos, avisos, vagas, chamadas };
+        return { recebidos, avisos, vagas, vagasRecusadas, chamadas };
     }
 
     function blocoBoasVindas(ctx, pend) {
@@ -329,7 +385,8 @@
             pend.recebidos ? linha("troca", "text-primaria", `${pend.recebidos} pedido(s) de troca para você responder`, rolar("painel-trocas", "Responder")) : "",
             pend.avisos ? linha("alerta", "text-amber-600", `${pend.avisos} aviso(s) sobre pedidos que você enviou`, rolar("painel-trocas", "Ver avisos")) : "",
             pend.chamadas ? linha("chamada", "text-rose-600", `${pend.chamadas} chamada(s) de presença pendente(s)`, `<a class="btn btn-secundario btn-sm" href="#/chamada">Abrir chamada</a>`) : "",
-            pend.vagas ? linha("usuario", "text-primaria", `${pend.vagas} vaga(s) aberta(s) no seu grupo`, rolar("vagas-abertas", "Ver vagas")) : ""
+            pend.vagas ? linha("usuario", "text-primaria", `${pend.vagas} vaga(s) aberta(s) na escala`, rolar("vagas-abertas", "Ver vagas")) : "",
+            pend.vagasRecusadas ? linha("alerta", "text-amber-600", `${pend.vagasRecusadas} pedido(s) de vaga reprovado(s)`, rolar("vagas-abertas", "Ver vagas")) : ""
         ].join("");
 
         return `
@@ -389,7 +446,7 @@
                         </span>
                     </button>
                     <div class="flex min-h-[56px] items-center justify-between gap-3 border-t border-borda-suave bg-fundo/40 px-4 py-2">
-                        ${iconesSituacao(ctx, posicao)}
+                        ${iconesSituacao(ctx, posicao, true)}
                         ${podeAgir
                             ? `<button type="button" class="btn btn-secundario btn-sm botao-solicitar" data-acao="${acaoSolicitar}" data-id="${posicao.id}">${icone("enviar")}Solicitar</button>`
                             : ""}
@@ -448,45 +505,262 @@
     // ------------------------------------------------------------------------
     // Seções complementares
     // ------------------------------------------------------------------------
-    function vagasDoGrupo(ctx) {
-        const vagas = Regras.vagasCompativeis(ctx.estado, ctx.membro);
-        if (!vagas.length) return "";
-        return painel({
-            // Contador discreto, no mesmo padrão de "Minhas escalas"
-            rotulo: `Vagas abertas para você ${contadorDiscreto(vagas.length)}`,
-            id: "vagas-abertas",
-            descricao: `Faltas informadas por outros ${rotuloGrupo(ctx.membro)}s.`,
-            corpo: `
-                <ul class="divide-y divide-borda-suave">${vagas.map(({ missa, posicao }) => {
-                    const titular = Estado.buscarMembro(ctx.estado, posicao.membroId);
-                    const pedida = Regras.candidaturaPendente(ctx.estado, posicao.id, ctx.membro.id);
-                    return `
-                    <li class="flex items-center gap-3 px-4 py-3 sm:px-5">
+    // ------------------------------------------------------------------------
+    // Vagas abertas: card fixo da tela inicial (acima de "Missas já realizadas").
+    // Reúne as vagas que o membro pode assumir e os pedidos de vaga dele (com a
+    // linha do tempo). Esses pedidos não vão mais para RECEBIDOS da impressora.
+    // ------------------------------------------------------------------------
+
+    // Registros do card: { missa, posicao, cand } (cand = pedido de vaga do membro)
+    // ou { missa, posicao, propria } (propria = falta do membro que abriu a vaga)
+    function registrosVagas(ctx) {
+        const lidos = dispensados(ctx);
+        const porPosicao = new Map();
+        // 1) vagas que o membro pode assumir (ou que já pediu e aguardam a coordenação)
+        Regras.vagasCompativeis(ctx.estado, ctx.membro).forEach(({ missa, posicao }) => {
+            porPosicao.set(posicao.id, { missa, posicao, cand: Regras.candidaturaPendente(ctx.estado, posicao.id, ctx.membro.id) });
+        });
+        // 2) pedidos de vaga do membro em missas futuras; o mais recente de cada vaga vale.
+        //    Reprovado ou vaga preenchida por outro: fica até o membro dispensar ("Entendi").
+        [...minhasCandidaturas(ctx)].sort((a, b) => String(a.criadoEm).localeCompare(String(b.criadoEm))).forEach(c => {
+            const local = Estado.localizarPosicao(ctx.estado, c.posicaoId);
+            if (!local || Estado.missaJaAconteceu(local.missa)) return;
+            const negativo = c.status === "REPROVADO" || c.status === "CANCELADO_VAGA_PREENCHIDA";
+            if (negativo && lidos.includes(`RECUSA_${c.id}`)) return;
+            const atual = porPosicao.get(c.posicaoId);
+            if (atual && atual.cand && atual.cand.status === "AGUARDANDO_COORDENACAO" && c.status !== "AGUARDANDO_COORDENACAO") return;
+            porPosicao.set(c.posicaoId, { missa: local.missa, posicao: local.posicao, cand: c });
+        });
+        // 3) vagas abertas pela falta do próprio membro (missas futuras): ficam só
+        //    aqui (não vão para a impressora) e sem "Assumir". Continuam até a missa,
+        //    também depois de preenchidas, com o andamento na linha do tempo.
+        ctx.estado.faltas.filter(f => f.tipo === "INFORMADA" && f.membroId === ctx.membro.id).forEach(f => {
+            const local = Estado.localizarPosicao(ctx.estado, f.posicaoId);
+            if (!local || Estado.missaJaAconteceu(local.missa)) return;
+            const aberta = local.posicao.status === "PENDENTE" && local.posicao.membroId === ctx.membro.id;
+            if (!aberta && !f.assumidoPorId) return;
+            porPosicao.set(f.posicaoId, { missa: local.missa, posicao: local.posicao, propria: f });
+        });
+        // Ordem: vagas para assumir, pedidos aguardando (e as suas vagas em aberto),
+        // avisos de recusa, aprovadas/preenchidas; depois pela data
+        const ordem = r => r.propria ? (r.propria.assumidoPorId ? 3 : 1)
+            : !r.cand ? 0 : r.cand.status === "AGUARDANDO_COORDENACAO" ? 1 : r.cand.status === "APROVADO" ? 3 : 2;
+        return [...porPosicao.values()].sort((a, b) => ordem(a) - ordem(b) ||
+            String(a.missa.data + a.missa.horario).localeCompare(String(b.missa.data + b.missa.horario)));
+    }
+
+    // Linha do tempo da vaga: abertura (falta) -> você -> coordenação
+    function etapasVaga(ctx, posicao, cand) {
+        const faltas = ctx.estado.faltas.filter(f => f.posicaoId === posicao.id && f.tipo === "INFORMADA");
+        const falta = faltas[faltas.length - 1];
+        const abertura = { titulo: "Vaga", estado: "feito", texto: falta ? "Falta informada" : "Aberta", data: falta && falta.registradoEm };
+        if (!cand) {
+            return [abertura,
+                { titulo: "Você", estado: "futuro", texto: "Pode assumir" },
+                { titulo: "Coordenação", estado: "futuro", texto: "Próxima etapa" }];
+        }
+        const [, coordenacao] = etapasCandidatura(cand);
+        return [abertura, { titulo: "Você", estado: "feito", texto: "Pediu a vaga", data: cand.criadoEm }, coordenacao];
+    }
+
+    // ---- Partes comuns dos itens do card "Vagas abertas" ----
+    // Cada item é uma folha separada: cabeçalho levemente tingido (dia, data,
+    // horário e função; abre os Detalhes da missa) e corpo com a origem da vaga
+    // (quem informou a falta e o motivo, na mesma linha), andamento e avisos.
+    const cabecalhoVaga = (missa, posicao, acao = "") => `
+                <div class="vaga-cabecalho">
+                    <button type="button" class="missa-vaga flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:outline-none"
+                        data-acao="detalhe-missa" data-id="${posicao.id}" aria-label="Ver a escala da missa de ${esc(UI.diaDaSemana(missa.data))}, ${esc(UI.dataCurta(missa.data))} às ${esc(missa.horario)}">
                         ${colunaData(missa)}
-                        <div class="min-w-0 flex-1">
-                            <p class="flex min-w-0 items-center gap-2">
-                                <span class="font-mono text-[14px] font-semibold tabular-nums text-slate-900">${esc(missa.horario)}</span>
-                                ${chipFuncao(posicao.funcao)}
-                            </p>
-                            ${titular ? `<p class="mt-1 truncate text-xs font-medium text-slate-700" title="${esc(posicao.detalhe)}">Titular: ${esc(nomeLista(titular))}</p>` : ""}
-                        </div>
-                        ${pedida
-                            ? iconeEstado("carregando", "Aguardando aprovação da coordenação", "text-amber-600", "icone-aguardando estado-aguardando mr-2")
-                            : `<button type="button" class="btn btn-suave btn-sm shrink-0" data-acao="assumir-vaga" data-id="${posicao.id}">Assumir</button>`}
-                    </li>`;
-                }).join("")}</ul>`
+                        <span class="flex min-w-0 flex-1 items-center gap-2">
+                            <span class="font-mono text-[14px] font-semibold tabular-nums text-slate-900">${esc(missa.horario)}</span>
+                            <span class="text-slate-400" aria-hidden="true">·</span>
+                            ${chipFuncao(posicao.funcao)}
+                        </span>
+                    </button>
+                    ${acao}
+                </div>`;
+
+    // Quem informou a falta e, ao lado, o motivo
+    const origemVaga = (quem, motivo) => quem || motivo ? `
+                    <p class="vaga-origem">${quem}${quem && motivo ? `<span class="vaga-origem-sep" aria-hidden="true">·</span>` : ""}${motivo ? `<span class="vaga-motivo"><span class="motivo-rotulo">Motivo:</span>${esc(motivo)}</span>` : ""}</p>` : "";
+
+    // Falta informada mais recente que abriu a vaga desta posição
+    const faltaDaVaga = (ctx, posicaoId) => {
+        const faltas = ctx.estado.faltas.filter(f => f.posicaoId === posicaoId && f.tipo === "INFORMADA");
+        return faltas[faltas.length - 1] || null;
+    };
+
+    // Interruptor do pedido de vaga, sem texto: desligado (vermelho) pede a vaga;
+    // ligado (verde) e travado depois de aceito: não volta a desligado
+    const interruptorVaga = (posicao, travado = "") => travado
+        ? `<button type="button" class="interruptor-vaga" role="switch" aria-checked="true" disabled aria-label="${esc(travado)}" title="${esc(travado)}"><span class="botao-interruptor" aria-hidden="true"></span></button>`
+        : `<button type="button" class="interruptor-vaga" role="switch" aria-checked="false" data-acao="assumir-vaga" data-id="${posicao.id}" aria-label="Assumir esta vaga" title="Assumir esta vaga"><span class="botao-interruptor" aria-hidden="true"></span></button>`;
+
+    // Vaga aberta pela falta do próprio membro: sem interruptor; mostra quem se
+    // dispôs a assumir e a decisão da coordenação.
+    // Linha do tempo: abertura (falta) -> colega -> coordenação
+    function itemVagaPropria(ctx, { missa, posicao, propria }) {
+        const cands = Regras.listaCandidaturas(ctx.estado).filter(c => c.posicaoId === posicao.id && c.titularId === ctx.membro.id);
+        const aprovada = cands.find(c => c.status === "APROVADO");
+        const pendentes = cands.filter(c => c.status === "AGUARDANDO_COORDENACAO")
+            .sort((a, b) => String(a.criadoEm).localeCompare(String(b.criadoEm)));
+        const quemAssumiu = propria.assumidoPorId ? Estado.buscarMembro(ctx.estado, propria.assumidoPorId) : null;
+        const forte = membro => `<span class="font-semibold text-slate-900">${esc(nomeLista(membro))}</span>`;
+        let colega, coordenacao, frase = "", status;
+        if (quemAssumiu) {
+            status = "PREENCHIDA";
+            colega = aprovada ? { estado: "feito", texto: "Se dispôs", data: aprovada.criadoEm } : { estado: "feito", texto: "Designado" };
+            coordenacao = aprovada ? { estado: "feito", texto: "Aprovou", data: aprovada.decididoEm } : { estado: "feito", texto: "Designou" };
+            frase = `${forte(quemAssumiu)} assume no seu lugar`;
+        } else if (pendentes.length) {
+            status = "AGUARDANDO_COORDENACAO";
+            colega = { estado: "feito", texto: pendentes.length > 1 ? `${pendentes.length} se dispuseram` : "Se dispôs", data: pendentes[0].criadoEm };
+            coordenacao = { estado: "atual", texto: "Aguardando" };
+            const nomes = pendentes.map(c => forte(Estado.buscarMembro(ctx.estado, c.membroId)));
+            frase = pendentes.length > 1
+                ? `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]} se dispuseram a assumir`
+                : `${nomes[0]} se dispôs a assumir`;
+        } else {
+            status = "ABERTA";
+            colega = { estado: "atual", texto: "Aguardando" };
+            coordenacao = { estado: "futuro", texto: "Próxima etapa" };
+        }
+        const etapas = [
+            { titulo: "Vaga", estado: "feito", texto: "Falta informada", data: propria.registradoEm },
+            { titulo: "Colega", ...colega },
+            { titulo: "Coordenação", ...coordenacao }
+        ];
+        return `
+            <li class="item-vaga-aberta item-vaga-propria" id="vaga-${posicao.id}" data-status="${status}" data-vaga-propria="${propria.id}" ${cands.length ? `data-pedidos-vaga="${cands.map(c => c.id).join(" ")}"` : ""}>
+                ${cabecalhoVaga(missa, posicao)}
+                <div class="vaga-corpo">
+                    ${origemVaga(`<span class="font-semibold text-slate-900">Sua vaga</span>`, propria.motivo)}
+                    ${frase ? `<p class="vaga-frase">${frase}</p>` : ""}
+                    ${linhaDoTempo(etapas)}
+                </div>
+            </li>`;
+    }
+
+    function itemVagaAberta(ctx, registro) {
+        if (registro.propria) return itemVagaPropria(ctx, registro);
+        const { missa, posicao, cand } = registro;
+        const titular = Estado.buscarMembro(ctx.estado, cand && cand.titularId ? cand.titularId : posicao.membroId);
+        const negativo = cand && (cand.status === "REPROVADO" || cand.status === "CANCELADO_VAGA_PREENCHIDA");
+        const acao = !cand ? interruptorVaga(posicao)
+            : negativo
+                ? `<button type="button" class="btn btn-secundario btn-sm shrink-0" data-acao="dispensar-aviso" data-chave="RECUSA_${cand.id}">Entendi</button>`
+                : interruptorVaga(posicao, cand.status === "APROVADO" ? "Vaga aprovada pela coordenação" : "Vaga pedida: aguardando a coordenação");
+        const falta = faltaDaVaga(ctx, posicao.id);
+        const quem = titular ? `${cand && cand.status === "APROVADO" ? "No lugar de" : "Titular:"} <span class="font-semibold text-slate-900">${esc(nomeLista(titular))}</span>` : "";
+        return `
+            <li class="item-vaga-aberta" id="vaga-${posicao.id}" data-status="${cand ? cand.status : "ABERTA"}" ${cand ? `data-pedido-vaga="${cand.id}"` : ""}>
+                ${cabecalhoVaga(missa, posicao, acao)}
+                <div class="vaga-corpo">
+                    ${origemVaga(quem, falta && falta.motivo)}
+                    ${cand && cand.status === "REPROVADO" && cand.motivoRecusa ? `<p class="vaga-frase"><span class="motivo-rotulo">Recusa:</span>${esc(cand.motivoRecusa)}</p>` : ""}
+                    ${linhaDoTempo(etapasVaga(ctx, posicao, cand))}
+                </div>
+            </li>`;
+    }
+
+    function vagasAbertas(ctx) {
+        const registros = registrosVagas(ctx);
+        // Mesmo formato de "Missas já realizadas" (card recolhível; começa aberto)
+        const recolhido = cardsRecolhidos["vagas-abertas"];
+        return `
+            <section class="card-recolhivel superficie scroll-mt-24 overflow-hidden" id="vagas-abertas" ${recolhido ? "data-recolhido" : ""}>
+                ${cabecalhoCard("vagas-abertas", "Vagas abertas", registros.length, "conteudo-vagas", "alternar-vagas", "seta-vagas")}
+                ${conteudoCard("vagas-abertas", "conteudo-vagas", `
+                        <div class="border-t border-borda">
+                            ${registros.length
+                                ? `<ul class="lista-vagas rolagem-fina overflow-y-auto overscroll-contain">${registros.map(r => itemVagaAberta(ctx, r)).join("")}</ul>`
+                                : `<p class="vagas-vazio px-4 py-4 text-[13px] text-slate-600 sm:px-5">Nenhuma vaga aberta no momento.</p>`}
+                        </div>`, "vagas-conteudo", "vagas-conteudo-interno")}
+            </section>`;
+    }
+
+    // ------------------------------------------------------------------------
+    // Cards recolhíveis da tela inicial ("Vagas abertas" e "Missas já
+    // realizadas"): cabeçalho com contador e seta; a altura anima por
+    // grid-template-rows (1fr <-> 0fr) no css (.card-recolhivel). O conteúdo
+    // segue no layout, só recortado: nada é medido nem redesenhado durante o
+    // movimento. O estado vale até sair da tela inicial (ver "depois").
+    // ------------------------------------------------------------------------
+    const CARDS_PADRAO = { "vagas-abertas": false, "missas-realizadas": true }; // true = começa recolhido
+    const cardsRecolhidos = { ...CARDS_PADRAO };
+
+    function cabecalhoCard(id, titulo, total, idConteudo, classeBotao = "", classeSeta = "") {
+        const recolhido = cardsRecolhidos[id];
+        return `
+                <button type="button" class="alternar-card ${classeBotao} flex min-h-[50px] w-full items-center justify-between gap-3 px-4 text-left transition hover:bg-fundo/50 sm:px-5" data-acao="alternar-card" data-card="${id}" aria-expanded="${!recolhido}" aria-controls="${idConteudo}">
+                    <span class="flex items-center gap-2 text-[15px] font-bold text-slate-900">${titulo} ${contadorCard(total)}</span>
+                    <span class="seta-card ${classeSeta} text-slate-700" aria-hidden="true">${icone("baixo", "h-4 w-4")}</span>
+                </button>`;
+    }
+
+    function conteudoCard(id, idConteudo, html, classeConteudo = "", classeInterno = "") {
+        const recolhido = cardsRecolhidos[id];
+        return `
+                <div class="card-conteudo ${classeConteudo}" id="${idConteudo}" ${recolhido ? "inert" : ""}>
+                    <div class="card-conteudo-interno ${classeInterno}">${html}</div>
+                </div>`;
+    }
+
+    // Abre/recolhe o card (semTransicao: ao entrar na tela, sem animar)
+    function aplicarEstadoCard(id, semTransicao = false) {
+        const secao = document.getElementById(id);
+        if (!secao) return;
+        const recolhido = cardsRecolhidos[id];
+        if (semTransicao) secao.setAttribute("data-sem-transicao", "");
+        secao.toggleAttribute("data-recolhido", recolhido);
+        const botao = secao.querySelector(".alternar-card");
+        if (botao) botao.setAttribute("aria-expanded", String(!recolhido));
+        // Conteúdo recolhido fica fora do Tab e dos leitores de tela
+        const conteudo = secao.querySelector(".card-conteudo");
+        if (conteudo) conteudo.toggleAttribute("inert", recolhido);
+        if (semTransicao) requestAnimationFrame(() => requestAnimationFrame(() => secao.removeAttribute("data-sem-transicao")));
+    }
+
+    function abrirCard(id) {
+        if (!cardsRecolhidos[id]) return;
+        cardsRecolhidos[id] = false;
+        aplicarEstadoCard(id);
+    }
+
+    // Ao entrar na tela inicial: cada card volta ao estado padrão, sem animar
+    function restaurarCards() {
+        Object.keys(CARDS_PADRAO).forEach(id => {
+            if (cardsRecolhidos[id] === CARDS_PADRAO[id]) return;
+            cardsRecolhidos[id] = CARDS_PADRAO[id];
+            aplicarEstadoCard(id, true);
         });
     }
 
+    UI.registrarAcao("alternar-card", alvo => {
+        const id = alvo.dataset.card;
+        cardsRecolhidos[id] = !cardsRecolhidos[id];
+        aplicarEstadoCard(id);
+    });
+
+    // Lista com no máximo 2 missas visíveis; a partir da 3ª, rola por dentro.
+    // Mede também com o card recolhido (o conteúdo segue no layout, recortado).
+    function medirListaVagas() {
+        const lista = document.querySelector("#vagas-abertas .lista-vagas");
+        if (!lista || !lista.isConnected) return;
+        const itens = lista.children;
+        if (itens.length <= 2) { lista.style.maxHeight = "none"; return; }
+        const topo = lista.getBoundingClientRect().top - lista.scrollTop;
+        const respiro = parseFloat(getComputedStyle(lista).paddingBottom) || 0;
+        lista.style.maxHeight = `${Math.ceil(itens[1].getBoundingClientRect().bottom - topo + respiro)}px`;
+    }
+
+    // Sempre visível (começa recolhido): sem missas realizadas, mostra o aviso
+    // interno e o contador 0; com missas, a lista rola a partir da 4ª
     function missasRealizadas(realizadas) {
-        if (!realizadas.length) return "";
-        return `
-            <section class="superficie overflow-hidden" x-data="{ aberto: false }" id="missas-realizadas">
-                <button type="button" class="flex min-h-[50px] w-full items-center justify-between gap-3 px-4 text-left transition hover:bg-fundo/50 sm:px-5" @click="aberto = !aberto" :aria-expanded="aberto">
-                    <span class="flex items-center gap-2 text-[15px] font-bold text-slate-900">Missas já realizadas ${UI.contagem(realizadas.length)}</span>
-                    <span class="text-slate-700 transition-transform duration-200" :class="aberto && 'rotate-180'">${icone("baixo", "h-4 w-4")}</span>
-                </button>
-                <ul class="lista-realizadas rolagem-fina divide-y divide-borda-suave overflow-y-auto overscroll-contain border-t border-borda" x-show="aberto" x-transition.opacity.duration.200ms>
+        const recolhido = cardsRecolhidos["missas-realizadas"];
+        const corpo = realizadas.length ? `
+                    <ul class="lista-realizadas rolagem-fina divide-y divide-borda-suave overflow-y-auto overscroll-contain border-t border-borda">
                     ${realizadas.map(({ missa, posicao }) => `
                     <li>
                         <button type="button" class="missa-realizada group flex w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-fundo/70 focus-visible:bg-fundo/70 focus-visible:outline-none sm:px-5"
@@ -494,12 +768,18 @@
                             ${colunaData(missa)}
                             <span class="flex min-w-0 flex-1 items-center gap-2">
                                 <span class="font-mono text-[14px] font-semibold tabular-nums text-slate-900">${esc(missa.horario)}</span>
+                                <span class="text-slate-400" aria-hidden="true">·</span>
                                 ${chipFuncao(posicao.funcao)}
                             </span>
-                            ${statusHistorico(missa, posicao, false)}
+                            ${statusHistorico(missa, posicao)}
                         </button>
                     </li>`).join("")}
-                </ul>
+                    </ul>`
+            : `<p class="realizadas-vazio border-t border-borda px-4 py-4 text-[13px] text-slate-600 sm:px-5">Ainda não há missas realizadas.</p>`;
+        return `
+            <section class="card-recolhivel superficie overflow-hidden" id="missas-realizadas" ${recolhido ? "data-recolhido" : ""}>
+                ${cabecalhoCard("missas-realizadas", "Missas já realizadas", realizadas.length, "conteudo-realizadas")}
+                ${conteudoCard("missas-realizadas", "conteudo-realizadas", corpo)}
             </section>`;
     }
 
@@ -569,78 +849,104 @@
         .sort((a, b) => String(b.item.criadoEm || "").localeCompare(String(a.item.criadoEm || "")) || b.ordem - a.ordem);
 
     // Trocas: pedidos recebidos, avisos ao remetente e pedidos enviados.
-    // Pedido de vaga aberta (Ajuste 13): fica em RECEBIDOS de quem se dispôs a
-    // servir e em ENVIADOS de quem informou a falta.
+    // RECEBIDOS e ENVIADOS têm só pedidos diretos de troca/substituição entre
+    // integrantes. Vagas abertas (a falta de quem a abriu e os pedidos de quem
+    // se dispôs a servir) ficam só no card "Vagas abertas".
     function painelTrocas(ctx) {
         const lidos = dispensados(ctx);
         const meus = ctx.estado.trocas.filter(t => t.solicitanteId === ctx.membro.id);
-        const vagasPedidasPorMim = minhasCandidaturas(ctx);
-        const vagasDaMinhaFalta = Regras.listaCandidaturas(ctx.estado).filter(c => c.titularId === ctx.membro.id);
         // Recebidos: pedidos esperando a minha resposta primeiro, depois os demais (mais recentes antes)
-        const recebidos = maisRecentesPrimeiro([
-            ...ctx.estado.trocas.filter(t => t.substitutoId === ctx.membro.id).map(t => ({ tipo: "troca", item: t })),
-            ...vagasPedidasPorMim.map(c => ({ tipo: "vaga", item: c }))
-        ]).sort((a, b) => (b.item.status === "AGUARDANDO_COLEGA") - (a.item.status === "AGUARDANDO_COLEGA"));
+        const recebidos = maisRecentesPrimeiro(
+            ctx.estado.trocas.filter(t => t.substitutoId === ctx.membro.id).map(t => ({ tipo: "troca", item: t }))
+        ).sort((a, b) => (b.item.status === "AGUARDANDO_COLEGA") - (a.item.status === "AGUARDANDO_COLEGA"));
         const paraResponder = recebidos.filter(e => e.item.status === "AGUARDANDO_COLEGA").length;
         const recusas = meus.filter(t => t.status === "REPROVADO" && !lidos.includes(`RECUSA_${t.id}`));
         const atrasos = meus.filter(t => Regras.semRespostaHaMaisDeUmaHora(t) && !lidos.includes(`ATRASO1H_${t.id}`) &&
             !meus.some(o => (o.status === "APROVADO" || o.status === "AGUARDANDO_COORDENACAO") && o.posicaoOrigemId === t.posicaoOrigemId));
-        const recusasVaga = vagasReprovadas(ctx);
-        // Enviados: minhas trocas e os pedidos de outros para a vaga que eu abri
-        const enviados = maisRecentesPrimeiro([
-            ...meus.map(t => ({ tipo: "troca", item: t })),
-            ...vagasDaMinhaFalta.map(c => ({ tipo: "vaga", item: c }))
-        ]);
+        // Enviados: só as minhas trocas e substituições (vagas abertas ficam no card "Vagas abertas")
+        const enviados = maisRecentesPrimeiro(meus.map(t => ({ tipo: "troca", item: t })));
         if (!recebidos.length && !recusas.length && !atrasos.length && !enviados.length) return "";
-        const acoes = paraResponder + recusas.length + atrasos.length + recusasVaga.length;
-
-        // Justificativa da falta que abriu a vaga
-        const motivoFalta = c => {
-            const falta = ctx.estado.faltas.find(f => f.posicaoId === c.posicaoId && f.membroId === c.titularId && f.tipo === "INFORMADA");
-            return falta ? falta.motivo : "";
-        };
+        const acoes = paraResponder + recusas.length + atrasos.length;
 
         // Motivo escrito pelo solicitante, identificado com o rótulo "Motivo:"
         const linhaMotivo = texto => texto ? `
-            <p class="motivo-pedido mt-2 text-[13px] leading-snug text-slate-700"><span class="mr-1 text-[11.5px] font-bold uppercase tracking-[0.04em] text-slate-500">Motivo:</span>${esc(texto)}</p>` : "";
+            <p class="motivo-pedido"><span class="motivo-rotulo">Motivo:</span>${esc(texto)}</p>` : "";
 
-        const missaCurta = local => local ? `${UI.dataComDia(local.missa.data)} · ${local.missa.horario}` : "missa removida";
+        // Folha de Recebidos/Enviados em quatro blocos, com respiro entre eles:
+        // 1) cabeçalho: só o tipo do pedido;
+        // 2) celebração: data, horário e comunidade na mesma linha (abre os
+        //    detalhes da missa), com quem assume e a função logo abaixo;
+        // 3) envolvidos: quem pediu (ou para quem foi) e o motivo;
+        // 4) base: andamento e ações, separados por um único picote tracejado.
+        const cabecalhoFolha = tipo => `
+                    <div class="folha-cabecalho">
+                        <span class="folha-tipo">${esc(tipo)}</span>
+                    </div>`;
 
-        // Missa clicável: abre o modal com a escala completa da celebração
-        const botaoMissa = (rotulo, local) => local ? `
-            <button type="button" class="missa-troca flex w-full min-w-0 items-center gap-2 rounded-lg px-1.5 py-1 text-left text-[13px] transition-colors hover:bg-white focus-visible:bg-white" data-acao="detalhe-missa" data-id="${local.posicao.id}"
-                aria-label="${esc(`Ver a escala de ${UI.diaDaSemana(local.missa.data)}, ${UI.dataCurta(local.missa.data)} às ${local.missa.horario}`)}">
-                ${rotulo ? `<span class="shrink-0 font-medium text-slate-700">${esc(rotulo)}</span>` : ""}
-                <span class="min-w-0 flex-1 truncate font-semibold tabular-nums text-slate-900">${esc(missaCurta(local))}</span>
-                ${chipFuncao(local.posicao.funcao)}
-                <span class="text-slate-400">${icone("direita", "h-3.5 w-3.5")}</span>
-            </button>` : `<p class="px-1.5 py-1 text-[13px] text-slate-600">Missa removida</p>`;
+        // "no"/"na" conforme a função (o Missal, a Cruz, a Tocha, o Turíbulo, a Naveta...)
+        const FUNCOES_FEMININAS = ["CRUZ", "TOCHA", "NAVETA", "VELA", "CAMPAINHA", "CREDENCIA", "MITRA", "AGUA", "BACIA", "SALVA", "PATENA"];
+        const artigoFuncao = funcao => {
+            const base = String(funcao || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().trim();
+            return FUNCOES_FEMININAS.includes(base) || (!["MESTRE"].includes(base) && /A$/.test(base)) ? "na" : "no";
+        };
+        // "do"/"da" pelo gênero informado no perfil; sem ele, "de" (serve para qualquer pessoa)
+        const preposicaoPessoa = membro => {
+            const genero = membro && membro.perfil && membro.perfil.genero;
+            return genero === "Feminino" ? "da" : genero === "Masculino" ? "do" : "de";
+        };
+
+        // Primeiro nome; usuários de teste mantêm o nome completo com [TESTE]
+        const nomeCurto = membro => !membro ? "Colega" : membro.teste ? nomeLista(membro) : UI.primeiroNome(membro.nome);
+
+        // Quem serve naquela missa depois do pedido, e em qual função
+        const papelMissa = (quem, funcao) =>
+            `<span class="font-semibold text-slate-900">${esc(quem)}</span> ${artigoFuncao(funcao)} ${chipFuncao(funcao)}`;
+
+        // Celebração clicável: abre o modal com a escala completa
+        const blocoMissa = (local, papel = "") => local ? `
+                        <button type="button" class="missa-troca" data-acao="detalhe-missa" data-id="${local.posicao.id}"
+                            aria-label="${esc(`Ver a escala de ${UI.diaDaSemana(local.missa.data)}, ${UI.dataCurta(local.missa.data)} às ${local.missa.horario}`)}">
+                            <span class="min-w-0 flex-1">
+                                <span class="missa-quando">${esc(UI.dataComDia(local.missa.data))} · ${esc(local.missa.horario)} <span class="missa-comunidade">· ${esc(ctx.comunidade.nome)}</span></span>
+                                ${papel ? `<span class="missa-papel">${papel}</span>` : ""}
+                            </span>
+                            <span class="missa-seta" aria-hidden="true">${icone("direita", "h-4 w-4")}</span>
+                        </button>` : `<p class="missa-removida">Missa removida</p>`;
+
+        // Envolvido no pedido (foto/iniciais + frase curta)
+        const linhaPessoa = (membro, frase) => `
+                    <div class="folha-pessoa">
+                        ${UI.avatar(membro && membro.nome, "h-7 w-7 text-[10px]", UI.fotoDe(membro))}
+                        <p class="min-w-0 flex-1 truncate">${frase}</p>
+                    </div>`;
+        const nomeForte = nome => `<span class="font-semibold text-slate-900">${esc(nome)}</span>`;
+
+        const baseFolha = (etapas, acoes = "") => `
+                    <div class="folha-base">
+                        ${linhaDoTempo(etapas)}
+                        ${acoes}
+                    </div>`;
 
         const itemRecebido = troca => {
             const solicitante = Estado.buscarMembro(ctx.estado, troca.solicitanteId);
             const origem = Estado.localizarPosicao(ctx.estado, troca.posicaoOrigemId);
             const destino = troca.posicaoDestinoId ? Estado.localizarPosicao(ctx.estado, troca.posicaoDestinoId) : null;
             const aguardando = troca.status === "AGUARDANDO_COLEGA";
+            const primeiro = nomeCurto(solicitante);
             return `
-                <li class="item-troca px-4 py-3.5 sm:px-5" id="pedido-${troca.id}" data-status="${troca.status}">
-                    <div class="flex items-center gap-2.5">
-                        ${UI.avatar(solicitante && solicitante.nome, "h-9 w-9 text-[11px]", UI.fotoDe(solicitante))}
-                        <div class="min-w-0 flex-1">
-                            <p class="truncate text-sm font-semibold text-slate-900">${esc(nomeExibicao(solicitante && solicitante.nome))}</p>
-                            <p class="truncate text-xs font-medium text-slate-700">${troca.tipo === "Troca" ? "Pede troca" : "Pede substituição"}</p>
-                        </div>
+                <li class="item-troca folha-pedido px-4 py-3.5 sm:px-5" id="pedido-${troca.id}" data-status="${troca.status}">
+                    ${cabecalhoFolha(troca.tipo === "Troca" ? "Troca" : "Substituição")}
+                    <div class="folha-missas">
+                        ${blocoMissa(origem, origem ? papelMissa("Você assume", origem.posicao.funcao) : "")}
+                        ${troca.tipo === "Troca" ? blocoMissa(destino, destino ? papelMissa(`${primeiro} assume`, destino.posicao.funcao) : "") : ""}
                     </div>
-                    <div class="mt-2.5 space-y-0.5 rounded-lg border border-borda bg-fundo/60 p-1">
-                        ${botaoMissa("Você assume", origem)}
-                        ${troca.tipo === "Troca" ? botaoMissa(`${UI.primeiroNome(solicitante ? solicitante.nome : "Colega")} assume`, destino) : ""}
-                    </div>
+                    ${linhaPessoa(solicitante, `Pedido ${preposicaoPessoa(solicitante)} ${nomeForte(nomeExibicao(solicitante && solicitante.nome))}`)}
                     ${linhaMotivo(troca.comentario)}
-                    ${linhaDoTempo(troca)}
-                    ${aguardando ? `
-                    <div class="mt-3 grid grid-cols-2 gap-2 sm:flex sm:justify-end">
-                        <button type="button" class="btn btn-secundario btn-sm" data-acao="recusar-pedido" data-id="${troca.id}">Recusar</button>
-                        <button type="button" class="btn btn-primario btn-sm" data-acao="aceitar-pedido" data-id="${troca.id}">${icone("check")}Aceitar</button>
-                    </div>` : ""}
+                    ${baseFolha(troca, aguardando ? `
+                        <div class="folha-acoes grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+                            <button type="button" class="btn btn-secundario btn-sm" data-acao="recusar-pedido" data-id="${troca.id}">Recusar</button>
+                            <button type="button" class="btn btn-primario btn-sm" data-acao="aceitar-pedido" data-id="${troca.id}">${icone("check")}Aceitar</button>
+                        </div>` : "")}
                 </li>`;
         };
 
@@ -662,7 +968,7 @@
                         </p>
                         <button type="button" class="btn btn-fantasma btn-icone btn-sm -mr-1.5 -mt-1" data-acao="dispensar-aviso" data-chave="${chave}" aria-label="Dispensar aviso">${icone("fechar")}</button>
                     </div>
-                    <div class="mt-2 pl-[22px]">${botaoMissa("", origem)}</div>
+                    <div class="folha-missas pl-[28px]">${blocoMissa(origem)}</div>
                     <div class="mt-2.5 grid grid-cols-2 gap-2 pl-[28px] sm:flex sm:justify-end">
                         <button type="button" class="btn btn-secundario btn-sm" data-acao="dispensar-aviso" data-chave="${chave}">${recusa ? "Entendi" : "Aguardar"}</button>
                         ${origem && origem.posicao.membroId === ctx.membro.id
@@ -674,7 +980,7 @@
 
         // Folhas novas ainda não impressas (ver "Folha nova" mais abaixo). Se todas
         // as folhas de ENVIADOS forem novas, a seção inteira sai junto da fenda.
-        const enviadoPendente = e => e.tipo === "troca" && folhaPendente(ctx, e.item.id);
+        const enviadoPendente = e => folhaPendente(ctx, e.item.id);
         const pendentesEnviados = enviados.filter(enviadoPendente);
         const secaoEnviadosNova = enviados.length > 0 && pendentesEnviados.length === enviados.length;
         const folhaNova = troca => !secaoEnviadosNova && folhaPendente(ctx, troca.id);
@@ -683,67 +989,17 @@
             const colega = Estado.buscarMembro(ctx.estado, troca.substitutoId);
             const origem = Estado.localizarPosicao(ctx.estado, troca.posicaoOrigemId);
             const destino = troca.posicaoDestinoId ? Estado.localizarPosicao(ctx.estado, troca.posicaoDestinoId) : null;
+            const primeiro = nomeCurto(colega);
             return `
-                <li class="item-troca px-4 py-3.5 sm:px-5 ${folhaNova(troca) ? "folha-pendente" : ""}" id="pedido-${troca.id}" data-status="${troca.status}" ${folhaNova(troca) ? `data-folha-pendente="${troca.id}"` : ""}>
-                    <p class="truncate text-sm text-slate-900">${esc(troca.tipo)} com <span class="font-semibold">${esc(nomeLista(colega))}</span></p>
-                    <div class="mt-2 space-y-0.5 rounded-lg border border-borda bg-fundo/60 p-1">
-                        ${botaoMissa(troca.tipo === "Troca" ? "Sua missa" : "", origem)}
-                        ${troca.tipo === "Troca" ? botaoMissa("Você assume", destino) : ""}
+                <li class="item-troca folha-pedido px-4 py-3.5 sm:px-5 ${folhaNova(troca) ? "folha-pendente" : ""}" id="pedido-${troca.id}" data-status="${troca.status}" ${folhaNova(troca) ? `data-folha-pendente="${troca.id}"` : ""}>
+                    ${cabecalhoFolha(troca.tipo === "Troca" ? "Troca" : "Substituição")}
+                    <div class="folha-missas">
+                        ${blocoMissa(origem, origem ? papelMissa(`${primeiro} assume`, origem.posicao.funcao) : "")}
+                        ${troca.tipo === "Troca" ? blocoMissa(destino, destino ? papelMissa("Você assume", destino.posicao.funcao) : "") : ""}
                     </div>
+                    ${linhaPessoa(colega, `Enviado para ${nomeForte(nomeLista(colega))}`)}
                     ${linhaMotivo(troca.comentario)}
-                    ${linhaDoTempo(troca)}
-                </li>`;
-        };
-
-        // RECEBIDOS de quem se dispôs a servir: a vaga que vai receber, aguardando a coordenação
-        const itemVagaRecebida = c => {
-            const local = Estado.localizarPosicao(ctx.estado, c.posicaoId);
-            const titular = c.titularId ? Estado.buscarMembro(ctx.estado, c.titularId) : null;
-            return `
-                <li class="item-troca item-vaga px-4 py-3.5 sm:px-5" id="pedido-${c.id}" data-status="${c.status}">
-                    <div class="flex items-center gap-2.5">
-                        ${UI.avatar(titular ? titular.nome : "Vaga", "h-9 w-9 text-[11px]", UI.fotoDe(titular))}
-                        <div class="min-w-0 flex-1">
-                            <p class="truncate text-sm font-semibold text-slate-900">${titular ? esc(nomeExibicao(titular.nome)) : "Vaga sem titular"}</p>
-                            <p class="truncate text-xs font-medium text-slate-700">Vaga aberta · você se dispôs a servir</p>
-                        </div>
-                    </div>
-                    <div class="mt-2.5 rounded-lg border border-borda bg-fundo/60 p-1">${botaoMissa("Você assume", local)}</div>
-                    ${linhaMotivo(motivoFalta(c))}
-                    ${linhaDoTempo(etapasCandidatura(c))}
-                </li>`;
-        };
-
-        // ENVIADOS de quem informou a falta: quem se dispôs a assumir a sua vaga
-        const itemVagaEnviada = c => {
-            const local = Estado.localizarPosicao(ctx.estado, c.posicaoId);
-            const candidato = Estado.buscarMembro(ctx.estado, c.membroId);
-            return `
-                <li class="item-troca item-vaga px-4 py-3.5 sm:px-5" id="pedido-${c.id}" data-status="${c.status}">
-                    <p class="truncate text-sm text-slate-900">Vaga aberta · <span class="font-semibold">${esc(nomeLista(candidato))}</span> se dispôs a assumir</p>
-                    <div class="mt-2 rounded-lg border border-borda bg-fundo/60 p-1">${botaoMissa("Sua missa", local)}</div>
-                    ${linhaMotivo(motivoFalta(c))}
-                    ${linhaDoTempo(etapasCandidatura(c))}
-                </li>`;
-        };
-
-        const itemVagaReprovada = c => {
-            const chave = `RECUSA_${c.id}`;
-            const local = Estado.localizarPosicao(ctx.estado, c.posicaoId);
-            return `
-                <li class="px-4 py-3.5 sm:px-5">
-                    <div class="flex items-start gap-2.5">
-                        <span class="mt-0.5 text-rose-600">${icone("alerta", "h-[18px] w-[18px]")}</span>
-                        <p class="min-w-0 flex-1 text-sm leading-snug text-slate-900">
-                            A <strong class="font-semibold">coordenação</strong> reprovou o seu pedido de vaga
-                            ${c.motivoRecusa ? `<span class="mt-0.5 block text-[13px] font-medium text-slate-700">Motivo: "${esc(c.motivoRecusa)}"</span>` : ""}
-                        </p>
-                        <button type="button" class="btn btn-fantasma btn-icone btn-sm -mr-1.5 -mt-1" data-acao="dispensar-aviso" data-chave="${chave}" aria-label="Dispensar aviso">${icone("fechar")}</button>
-                    </div>
-                    <div class="mt-2 pl-[22px]">${botaoMissa("", local)}</div>
-                    <div class="mt-2.5 grid grid-cols-1 pl-[28px] sm:flex sm:justify-end">
-                        <button type="button" class="btn btn-secundario btn-sm" data-acao="dispensar-aviso" data-chave="${chave}">Entendi</button>
-                    </div>
+                    ${baseFolha(troca)}
                 </li>`;
         };
 
@@ -767,9 +1023,8 @@
                         ${total ? `<span class="guia-faixa" aria-hidden="true"></span><span class="total-faixa">${totalFaixa(total)}</span>` : ""}
                     </h3>
                 </div>
-                <ul class="lista-trocas lista-recibos rolagem-fina max-h-[min(440px,60vh)] overflow-y-auto overscroll-contain">${itens}</ul>
+                <ul class="lista-trocas lista-recibos rolagem-fina overflow-y-auto overscroll-contain">${itens}</ul>
             </div>` : "";
-        const htmlItem = (e, paraVaga, paraTroca) => e.tipo === "vaga" ? paraVaga(e.item) : paraTroca(e.item);
 
         // Mini impressora térmica: só o cabeçote é equipamento (painel frontal com
         // título, visor de status e botão de reimprimir; boca com a fenda). As
@@ -792,9 +1047,9 @@
                 </header>
                 <div class="saida-impressora">
                     <div class="papel-impressora">
-                        ${grupo("Recebidos", recebidos.map(e => htmlItem(e, itemVagaRecebida, itemRecebido)).join(""), recebidos.length)}
-                        ${grupo("Avisos", recusas.map(t => itemAviso(t, "recusa")).join("") + recusasVaga.map(itemVagaReprovada).join("") + atrasos.map(t => itemAviso(t, "atraso")).join(""))}
-                        ${grupo("Enviados", enviados.map(e => htmlItem(e, itemVagaEnviada, itemEnviado)).join(""),
+                        ${grupo("Recebidos", recebidos.map(e => itemRecebido(e.item)).join(""), recebidos.length)}
+                        ${grupo("Avisos", recusas.map(t => itemAviso(t, "recusa")).join("") + atrasos.map(t => itemAviso(t, "atraso")).join(""))}
+                        ${grupo("Enviados", enviados.map(e => itemEnviado(e.item)).join(""),
                             secaoEnviadosNova ? enviados.length : enviados.length - pendentesEnviados.length,
                             secaoEnviadosNova ? pendentesEnviados.map(e => e.item.id) : [])}
                     </div>
@@ -966,6 +1221,7 @@
             folha.style.removeProperty("--altura-folha");
             impressora.classList.remove("imprimindo-nova");
             marcarFolhas(folha, null);
+            medirListasImpressora();
             if (aoTerminar) aoTerminar();
         };
         folha.addEventListener("animationend", aoAcabar);
@@ -1017,20 +1273,22 @@
     // Lê da folha (já desenhada na tela) os dados que vão para a imagem
     function dadosDaFolha(conteudo) {
         const texto = el => (el ? el.textContent : "").replace(/\s+/g, " ").trim();
-        const topo = conteudo.querySelector(":scope > .flex > .min-w-0");
-        // Pedidos: nome + descrição; avisos: a frase (sem o motivo, que vai à parte)
-        let linhasTopo, motivoAviso = "";
-        if (!topo) linhasTopo = [texto(conteudo.querySelector(":scope > p"))];
-        else if (topo.tagName === "P") {
-            const copia = topo.cloneNode(true);
-            const spanMotivo = copia.querySelector("span.block");
-            if (spanMotivo) { motivoAviso = texto(spanMotivo).replace(/^Motivo:\s*/i, "").replace(/^"|"$/g, ""); spanMotivo.remove(); }
-            linhasTopo = [texto(copia)];
-        } else linhasTopo = [...topo.querySelectorAll("p")].map(texto);
+        const cabecalho = conteudo.querySelector(".folha-cabecalho");
+        // Pedidos: tipo, situação e envolvido; avisos: a frase (sem o motivo, que vai à parte)
+        let titulo = "", motivoAviso = "";
+        if (!cabecalho) {
+            const topo = conteudo.querySelector(":scope > .flex > .min-w-0");
+            if (topo) {
+                const copia = topo.cloneNode(true);
+                const spanMotivo = copia.querySelector("span.block");
+                if (spanMotivo) { motivoAviso = texto(spanMotivo).replace(/^Motivo:\s*/i, "").replace(/^"|"$/g, ""); spanMotivo.remove(); }
+                titulo = texto(copia);
+            } else titulo = texto(conteudo.querySelector(":scope > p"));
+        }
         const missas = [...conteudo.querySelectorAll(".missa-troca")].map(botao => ({
-            rotulo: texto(botao.querySelector(":scope > span.font-medium")),
-            quando: texto(botao.querySelector(":scope > span.min-w-0")),
-            funcao: texto(botao.querySelector(".chip-funcao"))
+            quando: texto(botao.querySelector(".missa-quando")).replace(texto(botao.querySelector(".missa-comunidade")), "").trim(),
+            comunidade: texto(botao.querySelector(".missa-comunidade")),
+            papel: texto(botao.querySelector(".missa-papel"))
         }));
         const motivoEl = conteudo.querySelector(".motivo-pedido");
         const motivo = motivoEl ? texto(motivoEl).replace(/^Motivo:\s*/i, "") : motivoAviso;
@@ -1038,7 +1296,11 @@
             const partes = [...etapa.children].slice(1).map(texto);
             return { estado: etapa.dataset.estado, titulo: partes[0] || "", texto: partes[1] || "", data: partes[2] || "" };
         });
-        return { titulo: linhasTopo[0] || "", subtitulo: linhasTopo[1] || "", missas, motivo, etapas };
+        return {
+            tipo: cabecalho ? texto(cabecalho.querySelector(".folha-tipo")) : "",
+            pessoa: texto(conteudo.querySelector(".folha-pessoa p")),
+            titulo, missas, motivo, etapas
+        };
     }
 
     function quebrarLinhas(ctx, frase, largura) {
@@ -1127,41 +1389,44 @@
         ctx.textAlign = "left"; ctx.fillStyle = info.faixaVazada ? "#92400e" : "#fff"; ctx.font = `800 13px ${FONTE_MONO}`; espacar("3.2px");
         ctx.fillText(info.singular.toUpperCase(), xRotulo, y + 24);
         espacar("0px");
-        y += 38 + 22;
+        y += 38 + 24;
 
-        // Pessoas e tipo do pedido
-        ctx.fillStyle = "#0f172a"; ctx.font = `700 15px ${FONTE_TEXTO}`;
-        quebrarLinhas(ctx, dados.titulo, util).forEach(linha => { ctx.fillText(linha, P, y); y += 19; });
-        if (dados.subtitulo) {
-            ctx.fillStyle = "#334155"; ctx.font = `500 12.5px ${FONTE_TEXTO}`;
-            quebrarLinhas(ctx, dados.subtitulo, util).forEach(linha => { ctx.fillText(linha, P, y); y += 16; });
+        // Cabeçalho da folha: só o tipo do pedido
+        if (dados.tipo) {
+            ctx.textAlign = "left"; ctx.fillStyle = "#64748b"; ctx.font = `700 11px ${FONTE_MONO}`; espacar("1.6px");
+            ctx.fillText(dados.tipo.toUpperCase(), P, y);
+            espacar("0px");
+            y += 4;
+        } else {
+            // Avisos: a frase do aviso
+            ctx.fillStyle = "#0f172a"; ctx.font = `700 15px ${FONTE_TEXTO}`;
+            quebrarLinhas(ctx, dados.titulo, util).forEach((linha, i) => { if (i) y += 19; ctx.fillText(linha, P, y); });
+            y += 4;
         }
 
-        // Missas (quem assume, data/hora e função)
-        if (dados.missas.length) {
-            y += 6;
-            const alturaLinha = 32, alturaCaixa = dados.missas.length * alturaLinha + 8;
-            ctx.fillStyle = "#f8fafc"; ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1;
-            retanguloArredondado(ctx, P + .5, y + .5, util - 1, alturaCaixa - 1, 8); ctx.fill(); ctx.stroke();
-            dados.missas.forEach((missa, i) => {
-                const base = y + 4 + i * alturaLinha + 21;
-                let x = P + 11;
-                if (missa.rotulo) {
-                    ctx.fillStyle = "#334155"; ctx.font = `500 12.5px ${FONTE_TEXTO}`;
-                    ctx.fillText(missa.rotulo, x, base); x += ctx.measureText(missa.rotulo).width + 8;
-                }
-                ctx.fillStyle = "#0f172a"; ctx.font = `700 13px ${FONTE_TEXTO}`;
-                ctx.fillText(missa.quando, x, base);
-                if (missa.funcao) {
-                    ctx.font = `600 12px ${FONTE_TEXTO}`;
-                    const larguraChip = ctx.measureText(missa.funcao).width + 16;
-                    const xChip = P + util - 10 - larguraChip;
-                    ctx.fillStyle = "#f1f5f9"; ctx.strokeStyle = "#cbd5e1";
-                    retanguloArredondado(ctx, xChip + .5, base - 15.5, larguraChip, 21, 5); ctx.fill(); ctx.stroke();
-                    ctx.fillStyle = "#0f172a"; ctx.fillText(missa.funcao, xChip + 8.5, base - 1);
-                }
-            });
-            y += alturaCaixa + 4;
+        // Celebração(ões): data, horário e comunidade na mesma linha, e quem assume (função em texto, sem caixa)
+        dados.missas.forEach(missa => {
+            y += 24; ctx.fillStyle = "#0f172a"; ctx.font = `700 15px ${FONTE_TEXTO}`;
+            ctx.fillText(missa.quando, P, y);
+            if (missa.comunidade) {
+                // Comunidade na mesma linha, mais leve; se não couber, logo abaixo
+                const fimQuando = P + ctx.measureText(missa.quando).width + 5;
+                ctx.fillStyle = "#475569"; ctx.font = `500 15px ${FONTE_TEXTO}`;
+                if (fimQuando + ctx.measureText(missa.comunidade).width <= P + util) ctx.fillText(missa.comunidade, fimQuando, y);
+                else { y += 19; ctx.fillText(missa.comunidade.replace(/^·\s*/, ""), P, y); }
+            }
+            if (missa.papel) {
+                ctx.fillStyle = "#334155"; ctx.font = `500 13px ${FONTE_TEXTO}`;
+                quebrarLinhas(ctx, missa.papel, util).forEach(linha => { y += 18; ctx.fillText(linha, P, y); });
+            }
+            y += 4;
+        });
+
+        // Envolvido no pedido
+        if (dados.pessoa) {
+            ctx.fillStyle = "#334155"; ctx.font = `500 13px ${FONTE_TEXTO}`;
+            quebrarLinhas(ctx, dados.pessoa, util).forEach((linha, i) => { y += i ? 17 : 22; ctx.fillText(linha, P, y); });
+            y += 4;
         }
 
         // Motivo
@@ -1517,56 +1782,123 @@
     // Chave de "visto" de um aviso (por membro, guardada no estado da comunidade)
     const chaveVisto = (formulario, indice, aviso) => `VISTO_${formulario.mes}_${indice}_${String(aviso.titulo || "").slice(0, 40)}`;
 
+    // Recolher/expandir: começa expandido ao entrar na tela (ver Telas.painel.depois)
+    // e o estado sobrevive às atualizações da própria tela.
+    let avisosRecolhidos = false;
+
+    function aplicarEstadoAvisos(semTransicao = false) {
+        const secao = document.getElementById("painel-avisos");
+        if (!secao) return;
+        if (semTransicao) secao.setAttribute("data-sem-transicao", "");
+        secao.toggleAttribute("data-recolhido", avisosRecolhidos);
+        const botao = secao.querySelector(".alternar-avisos");
+        if (botao) {
+            botao.setAttribute("aria-expanded", String(!avisosRecolhidos));
+            botao.title = avisosRecolhidos ? "Mostrar avisos" : "Recolher avisos";
+        }
+        // Conteúdo recolhido fica fora do Tab e dos leitores de tela
+        const conteudo = secao.querySelector(".avisos-conteudo");
+        if (conteudo) conteudo.toggleAttribute("inert", avisosRecolhidos);
+        if (semTransicao) requestAnimationFrame(() => requestAnimationFrame(() => secao.removeAttribute("data-sem-transicao")));
+    }
+
+    // Altura da lista = exatamente 2 avisos; a partir do 3º, a lista rola.
+    // Medido na tela porque cada aviso tem altura diferente (texto variável).
+    function medirListaAvisos() {
+        const lista = document.querySelector("#painel-avisos .lista-avisos");
+        if (!lista) return;
+        const itens = lista.children;
+        if (itens.length <= 2) { lista.style.maxHeight = "none"; return; }
+        const topo = lista.getBoundingClientRect().top - lista.scrollTop;
+        lista.style.maxHeight = `${Math.ceil(itens[1].getBoundingClientRect().bottom - topo)}px`;
+    }
+    // Listas da impressora (Recebidos, Avisos e Enviados): mostram a primeira
+    // folha inteira e parte da seguinte, para a rolagem ficar evidente em todas.
+    // O teto continua min(440px, 60vh) no css (--limite-lista).
+    function medirListasImpressora() {
+        document.querySelectorAll("#painel-trocas .lista-trocas").forEach(lista => {
+            const folhas = [...lista.children].filter(li => !li.classList.contains("folha-pendente"));
+            if (folhas.length < 2) { lista.style.removeProperty("--limite-lista"); return; }
+            const topo = lista.getBoundingClientRect().top - lista.scrollTop;
+            const segunda = folhas[1].getBoundingClientRect();
+            lista.style.setProperty("--limite-lista", `${Math.ceil(segunda.top - topo + segunda.height * 0.6)}px`);
+        });
+    }
+
+    let esperaMedirAvisos = null;
+    window.addEventListener("resize", () => {
+        clearTimeout(esperaMedirAvisos);
+        esperaMedirAvisos = setTimeout(() => { medirListaAvisos(); medirListaVagas(); medirListasImpressora(); }, 120);
+    });
+
     function painelAvisos(ctx) {
         const formulario = ctx.estado.formulario;
         const avisos = (formulario && formulario.avisos) || [];
         if (!avisos.length) return "";
         const lidos = dispensados(ctx);
-        return painel({
-            rotulo: "Avisos da coordenação",
-            id: "painel-avisos",
-            corpo: `<ul class="rolagem-fina max-h-[min(300px,45vh)] divide-y divide-borda-suave overflow-y-auto overscroll-contain">${avisos.map((aviso, i) => {
+        const rotuloBotao = avisosRecolhidos ? "Mostrar avisos" : "Recolher avisos";
+        // Cabeçalho inteiro é o botão, no mesmo formato de "Missas já realizadas"; a seta gira 180°
+        return `
+            <section class="superficie scroll-mt-24 overflow-hidden" id="painel-avisos" ${avisosRecolhidos ? "data-recolhido" : ""}>
+                <header class="cabecalho-avisos border-b border-borda">
+                    <h2>
+                        <button type="button" class="alternar-avisos flex min-h-[50px] w-full items-center justify-between gap-3 px-4 text-left transition hover:bg-fundo/50 sm:px-5" data-acao="alternar-avisos" aria-expanded="${!avisosRecolhidos}" aria-controls="avisos-conteudo" title="${rotuloBotao}">
+                            <span class="flex items-center gap-2 text-[15px] font-bold text-slate-900">Avisos da coordenação ${contadorCard(avisos.length)}</span>
+                            <span class="seta-avisos text-slate-700" aria-hidden="true">${icone("baixo", "h-4 w-4")}</span>
+                        </button>
+                    </h2>
+                </header>
+                <div class="avisos-conteudo" id="avisos-conteudo" ${avisosRecolhidos ? "inert" : ""}>
+                    <div class="avisos-conteudo-interno">
+            <ul class="lista-avisos rolagem-fina divide-y divide-borda-suave overflow-y-auto overscroll-contain">${avisos.map((aviso, i) => {
                 const chave = chaveVisto(formulario, i, aviso);
                 const visto = lidos.includes(chave);
                 const rotulo = visto ? "Visto" : "Marcar como visto";
                 return `
-                <li class="flex items-start gap-3 px-4 py-3.5 sm:px-5" data-visto="${visto ? "sim" : "nao"}">
+                <li class="flex items-center gap-3 px-4 py-3.5 sm:px-5" data-visto="${visto ? "sim" : "nao"}">
                     <div class="min-w-0 flex-1">
                         <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <span class="titulo-aviso text-sm font-semibold text-slate-900">${esc(aviso.titulo)}</span>
-                            <span class="marca-novo inline-flex h-4 items-center rounded bg-primaria-50 px-1 text-[9.5px] font-semibold uppercase leading-none tracking-[0.06em] text-primaria-900 ring-1 ring-inset ring-primaria-700/20">Novo</span>
+                            ${UI.marca("Novo", "marca-novo")}
                         </p>
                         <p class="mt-1 text-[13px] leading-relaxed text-slate-700">${esc(aviso.texto)}</p>
                     </div>
-                    <button type="button" class="botao-visto interativo flex h-9 w-9 shrink-0 items-center justify-center rounded-full" data-acao="marcar-visto" data-chave="${esc(chave)}" aria-pressed="${visto}" aria-label="${rotulo}" title="${rotulo}">${icone("check", "h-[18px] w-[18px]")}</button>
+                    <button type="button" class="botao-visto interativo -m-2.5 inline-flex shrink-0 items-center justify-center rounded-full p-2.5 text-emerald-600" data-acao="marcar-visto" data-chave="${esc(chave)}" aria-pressed="${visto}" aria-label="${rotulo}" title="${rotulo}" ${visto ? "disabled" : ""}>${icone("sucesso", "h-[22px] w-[22px]")}</button>
                 </li>`;
-            }).join("")}</ul>`
-        });
+            }).join("")}</ul>
+                    </div>
+                </div>
+            </section>`;
     }
+
+    UI.registrarAcao("alternar-avisos", () => {
+        avisosRecolhidos = !avisosRecolhidos;
+        aplicarEstadoAvisos();
+        if (!avisosRecolhidos) medirListaAvisos();
+    });
 
     // ------------------------------------------------------------------------
     // Histórico mensal do membro (também usado pela coordenação)
     // ------------------------------------------------------------------------
-    // Indicador de presença/status de uma escala (histórico e missas realizadas)
-    // isolar = false nas missas realizadas: o ícone também abre os detalhes da missa
-    function statusHistorico(missa, posicao, isolar = true) {
-        const extra = isolar ? "" : "transition-transform duration-150 group-hover:scale-110 group-focus-visible:scale-110";
-        if (posicao.status === "CONFIRMADO") return iconeConfirmado("Confirmado", undefined, isolar, extra);
-        if (posicao.status === "PRESENCA_VALIDADA") return iconeConfirmado("Presença validada", undefined, isolar, extra);
+    // Indicador de presença/status de uma escala (histórico e missas realizadas).
+    // O ícone de confirmação é fixo: o clique segue para a fileira (abre os detalhes).
+    function statusHistorico(missa, posicao) {
+        if (posicao.status === "CONFIRMADO") return iconeConfirmado("Confirmado");
+        if (posicao.status === "PRESENCA_VALIDADA") return iconeConfirmado("Presença validada");
         if (posicao.status === "PENDENTE") return selo("PENDENTE", Estado.missaJaAconteceu(missa) ? "Falta informada" : "Vaga aberta");
         return selo(posicao.status);
     }
 
-    // Cores suaves por função (só no Histórico, para diferenciar a leitura)
+    // Cor por função só nas letras (só no Histórico, para diferenciar a leitura), sem caixa
     const CORES_FUNCAO = {
-        MESTRE: "bg-primaria-50 text-primaria-900 ring-primaria-700/25",
-        CRUZ: "bg-sky-50 text-sky-900 ring-sky-600/25",
-        TOCHA: "bg-amber-50 text-amber-900 ring-amber-600/30",
-        MISSAL: "bg-teal-50 text-teal-900 ring-teal-600/25",
-        AUXILIAR: "bg-violet-50 text-violet-900 ring-violet-600/25"
+        MESTRE: "text-primaria-700",
+        CRUZ: "text-sky-700",
+        TOCHA: "text-amber-700",
+        MISSAL: "text-teal-700",
+        AUXILIAR: "text-violet-700"
     };
     const chipFuncaoCor = (funcao, extra = "") =>
-        `<span class="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-[13px] font-semibold ring-1 ring-inset ${CORES_FUNCAO[funcao] || "bg-slate-100 text-slate-900 ring-slate-300/70"}">${esc(rotuloFuncao(funcao))}${extra}</span>`;
+        `<span class="chip-funcao-cor inline-flex shrink-0 items-center gap-1.5 text-[13px] font-semibold ${CORES_FUNCAO[funcao] || "text-slate-900"}">${esc(rotuloFuncao(funcao))}${extra}</span>`;
 
     // Ponto da cor litúrgica ao lado do nome da celebração
     const PONTO_LITURGICO = { verde: "bg-emerald-600", roxo: "bg-violet-600", rosa: "bg-pink-400", branco: "bg-white ring-2 ring-ambar-500", vermelho: "bg-rose-600" };
@@ -1576,11 +1908,11 @@
     }
 
     // Status no Histórico: confirmado/validado em verde; faltas em tons de alerta.
-    // data-isolar-clique: clicar no ícone só anima e toca o som (não abre a escala).
+    // Indicadores fixos: o clique segue para a fileira (abre a escala).
     function statusHistoricoCor(missa, posicao) {
         if (posicao.status === "CONFIRMADO") return iconeConfirmado();
         if (posicao.status === "PRESENCA_VALIDADA") {
-            return `<span class="interativo inline-flex cursor-default items-center gap-1 rounded-full bg-emerald-600 py-0.5 pl-1 pr-2 text-[11px] font-bold text-white" title="Presença validada" data-isolar-clique>${icone("sucesso", "h-4 w-4")}Validada</span>`;
+            return `<span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-600 py-0.5 pl-1 pr-2 text-[11px] font-bold text-white" role="img" aria-label="Presença validada" title="Presença validada">${icone("sucesso", "h-4 w-4")}Validada</span>`;
         }
         return statusHistorico(missa, posicao);
     }
@@ -1590,7 +1922,7 @@
         [...lista.children].filter(li => !li.hidden).forEach((li, i) => li.classList.toggle("zebra-escura", i % 2 === 1));
     }
 
-    // Estrutura: Período -> Resumo do mês -> Funções exercidas (filtro) -> Celebrações
+    // Estrutura: Período -> Data (filtro) -> Resumo do mês -> Funções exercidas (filtro) -> Celebrações
     // (tabela com Data/hora | Celebração | Função | Status; no celular a função
     // desce para baixo do título da celebração).
     function htmlHistorico(estado, membroId, mesIso) {
@@ -1599,14 +1931,15 @@
         const funcoes = Object.entries(h.porFuncao).sort((a, b) => b[1] - a[1]);
         const colunas = "grid-cols-[66px_minmax(0,1fr)_auto] sm:grid-cols-[84px_minmax(0,1fr)_96px_92px]";
         const subtitulo = (texto, extra = "") => `<h3 class="mb-2 flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.06em] text-slate-700">${texto}${extra}</h3>`;
-        const indicador = (rotulo, valor, tom) => `
-            <div class="rounded-xl px-3 py-2.5 ring-1 ring-inset ${tom}">
-                <span class="block text-[12px] font-semibold leading-tight opacity-90">${rotulo}</span>
-                <strong class="mt-1.5 block text-[22px] font-bold leading-none tabular-nums">${valor}</strong>
+        // Cartão neutro (fundo branco, fio cinza); a cor do status fica só no número
+        const indicador = (rotulo, valor, corNumero) => `
+            <div class="indicador-resumo rounded-xl bg-white px-3 py-2.5 ring-1 ring-inset ring-borda">
+                <span class="block text-[12px] font-semibold leading-tight text-slate-700">${rotulo}</span>
+                <strong class="mt-1.5 block text-[22px] font-bold leading-none tabular-nums ${corNumero}">${valor}</strong>
             </div>`;
 
         const linhas = h.posicoes.map(({ missa, posicao }, i) => `
-            <li class="${i % 2 === 1 ? "zebra-escura" : ""}" data-funcao="${posicao.funcao}">
+            <li class="${i % 2 === 1 ? "zebra-escura" : ""}" data-funcao="${posicao.funcao}" data-data="${missa.data}">
               <button type="button" class="grid w-full ${colunas} items-center gap-x-3 px-3 py-3 text-left transition-colors hover:bg-primaria-50/70 focus-visible:bg-primaria-50/70 focus-visible:outline-none sm:px-4" data-acao="detalhe-historico" data-id="${posicao.id}" data-membro="${membroId}" data-mes="${mesIso}" aria-label="${esc(`Ver a escala de ${UI.diaDaSemana(missa.data)}, ${UI.dataCurta(missa.data)} às ${missa.horario}`)}">
                 <span class="flex flex-col items-start gap-0.5 leading-tight">
                     <span class="font-mono text-[13px] font-semibold tabular-nums text-slate-900">${UI.dataCurta(missa.data)}</span>
@@ -1627,9 +1960,21 @@
 
         // Cards das funções viram filtros (clicar de novo desfaz)
         const filtros = funcoes.map(([funcao, n]) => `
-            <button type="button" class="chip-filtro inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[13px] font-semibold ring-1 ring-inset transition ${CORES_FUNCAO[funcao] || "bg-slate-100 text-slate-900 ring-slate-300/70"}" data-acao="filtrar-funcao-historico" data-funcao="${funcao}" aria-pressed="false" title="Mostrar só as missas como ${esc(rotuloFuncao(funcao))}">
-                ${esc(rotuloFuncao(funcao))}<span class="rounded bg-white/80 px-1.5 text-[12px] font-bold tabular-nums">${n}x</span>
+            <button type="button" class="chip-filtro -mx-1 inline-flex shrink-0 items-center gap-1.5 rounded-md px-1 py-1 text-[13px] font-semibold transition ${CORES_FUNCAO[funcao] || "text-slate-900"}" data-acao="filtrar-funcao-historico" data-funcao="${funcao}" aria-pressed="false" title="Mostrar só as missas como ${esc(rotuloFuncao(funcao))}">
+                ${esc(rotuloFuncao(funcao))}<span class="text-[12px] font-semibold tabular-nums text-slate-500">${n}x</span>
             </button>`).join("");
+
+        // Datas do mês em que o coroinha serviu ou está escalado (sem repetir o dia),
+        // numa lista suspensa no mesmo padrão do seletor de Período
+        const datas = [...new Set(h.posicoes.map(({ missa }) => missa.data))].sort();
+        const filtroDatas = datas.length ? `
+                <div class="sm:w-60">
+                    <label for="historico-data" class="rotulo">Data</label>
+                    <select id="historico-data" class="entrada" data-ao-mudar="filtrar-data-historico">
+                        <option value="" selected>Todas as datas</option>
+                        ${datas.map(d => `<option value="${d}">${esc(UI.dataComDia(d))}</option>`).join("")}
+                    </select>
+                </div>` : "";
 
         return `
             <div class="space-y-5" id="historico-conteudo">
@@ -1640,20 +1985,22 @@
                     </select>
                 </div>
 
+                ${filtroDatas}
+
                 <section>
                     ${subtitulo("Resumo do mês")}
                     <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                        ${indicador("Escalas", h.posicoes.length, "bg-slate-100 text-slate-900 ring-slate-300/70")}
-                        ${indicador("Presenças validadas", h.validadas, "bg-emerald-50 text-emerald-900 ring-emerald-600/20")}
-                        ${indicador("Faltas informadas", h.faltasInformadas, "bg-amber-50 text-amber-900 ring-amber-600/25")}
-                        ${indicador("Faltas confirmadas", h.faltasConfirmadas, "bg-rose-50 text-rose-900 ring-rose-600/20")}
+                        ${indicador("Escalas", h.posicoes.length, "text-slate-900")}
+                        ${indicador("Presenças validadas", h.validadas, "text-emerald-600")}
+                        ${indicador("Faltas informadas", h.faltasInformadas, "text-amber-600")}
+                        ${indicador("Faltas confirmadas", h.faltasConfirmadas, "text-rose-600")}
                     </div>
                 </section>
 
                 <section>
-                    ${subtitulo("Funções exercidas", funcoes.length > 1 ? `<span class="text-[11px] font-medium normal-case tracking-normal text-slate-600">· toque para filtrar</span>` : "")}
+                    ${subtitulo("Funções exercidas")}
                     ${funcoes.length
-                        ? `<div class="filtros-funcao flex flex-wrap gap-2" data-ativo="nao">${filtros}</div>`
+                        ? `<div class="filtros-funcao flex flex-wrap gap-x-5 gap-y-1" data-ativo="nao">${filtros}</div>`
                         : `<p class="text-[13px] font-medium text-slate-700">Nenhuma escala neste mês.</p>`}
                 </section>
 
@@ -1671,25 +2018,44 @@
             </div>`;
     }
 
-    // Filtro por função no Histórico: mostra só as missas daquela função;
-    // clicar de novo na mesma função volta a mostrar todas.
-    UI.registrarAcao("filtrar-funcao-historico", alvo => {
-        const grupo = alvo.closest(".filtros-funcao");
+    // Filtros do Histórico (data e função) combinados: a lista mostra só as
+    // missas que atendem aos dois. Clicar de novo na mesma função desfaz o filtro
+    // de função; "Todas as datas" desfaz o de data. Trocar o período recria tudo
+    // (as datas do novo mês e a seleção em "Todas as datas").
+    function aplicarFiltrosHistorico() {
+        const conteudo = document.getElementById("historico-conteudo");
         const lista = document.getElementById("lista-historico");
-        if (!grupo || !lista) return;
-        const desativar = alvo.getAttribute("aria-pressed") === "true";
-        const funcao = desativar ? "" : alvo.dataset.funcao;
-        grupo.querySelectorAll(".chip-filtro").forEach(b => b.setAttribute("aria-pressed", String(!!funcao && b === alvo)));
-        grupo.dataset.ativo = funcao ? "sim" : "nao";
+        if (!conteudo || !lista) return;
+        const funcao = conteudo.dataset.funcaoAtiva || "";
+        const data = conteudo.dataset.dataAtiva || "";
         let visiveis = 0;
         [...lista.children].forEach(li => {
-            li.hidden = !!funcao && li.dataset.funcao !== funcao;
+            li.hidden = (!!funcao && li.dataset.funcao !== funcao) || (!!data && li.dataset.data !== data);
             if (!li.hidden) visiveis++;
         });
         aplicarZebra(lista);
         lista.scrollTop = 0;
         const contador = document.getElementById("contador-celebracoes");
         if (contador) contador.textContent = visiveis;
+    }
+
+    UI.registrarAcao("filtrar-funcao-historico", alvo => {
+        const grupo = alvo.closest(".filtros-funcao");
+        const conteudo = document.getElementById("historico-conteudo");
+        if (!grupo || !conteudo) return;
+        const desativar = alvo.getAttribute("aria-pressed") === "true";
+        const funcao = desativar ? "" : alvo.dataset.funcao;
+        grupo.querySelectorAll(".chip-filtro").forEach(b => b.setAttribute("aria-pressed", String(!!funcao && b === alvo)));
+        grupo.dataset.ativo = funcao ? "sim" : "nao";
+        conteudo.dataset.funcaoAtiva = funcao;
+        aplicarFiltrosHistorico();
+    });
+
+    UI.registrarAcao("filtrar-data-historico", alvo => {
+        const conteudo = document.getElementById("historico-conteudo");
+        if (!conteudo) return;
+        conteudo.dataset.dataAtiva = alvo.value || "";
+        aplicarFiltrosHistorico();
     });
 
     window.Historico = {
@@ -1731,15 +2097,23 @@
             const minhas = Estado.minhasPosicoes(ctx.estado, ctx.membro.id);
             const futuras = minhas.filter(item => !Estado.missaJaAconteceu(item.missa));
             const realizadas = minhas.filter(item => Estado.missaJaAconteceu(item.missa));
-            const complementares = [painelTrocas(ctx), vagasDoGrupo(ctx), painelAvisos(ctx), missasRealizadas(realizadas)].filter(Boolean);
+            // Desktop: duas colunas independentes (impressora | avisos, vagas
+            // abertas e missas realizadas). "Vagas abertas" fica sempre visível,
+            // logo acima de "Missas já realizadas". No celular a ordem é a mesma.
+            const colunaTrocas = [painelTrocas(ctx)].filter(Boolean);
+            const colunaAvisos = [painelAvisos(ctx), vagasAbertas(ctx), missasRealizadas(realizadas)].filter(Boolean);
+            // (coluna vazia não é desenhada; a outra fica na primeira coluna da grade).
+            // min-w-0: textos com reticências (titular da vaga) não alargam a coluna além da tela
+            const complementares = [colunaTrocas, colunaAvisos].filter(c => c.length)
+                .map(c => `<div class="coluna-inicio min-w-0 space-y-5">${c.join("")}</div>`).join("");
 
             return `
                 <div id="tela-inicio" class="space-y-6 sm:space-y-8">
                     ${blocoBoasVindas(ctx, pendenciasDoMembro(ctx))}
                     ${minhasEscalas(ctx, futuras)}
-                    ${complementares.length ? `
+                    ${complementares ? `
                     <div class="grid gap-5 lg:grid-cols-2 lg:items-start">
-                        ${complementares.join("")}
+                        ${complementares}
                     </div>` : ""}
                 </div>`;
         },
@@ -1752,6 +2126,17 @@
             });
             // Com folha nova na fila, a impressão de entrada fica para ela (sai
             // sozinha quando o usuário chegar perto); sem folha nova, imprime tudo
+            // Avisos da coordenação: expandidos ao entrar na tela; lista com altura de 2 avisos
+            if (info && info.novaTela && avisosRecolhidos) {
+                avisosRecolhidos = false;
+                aplicarEstadoAvisos(true);
+            }
+            // Vagas abertas (aberto) e Missas já realizadas (recolhido): estado padrão ao entrar na tela
+            if (info && info.novaTela) restaurarCards();
+            medirListaAvisos();
+            medirListaVagas();
+            medirListasImpressora();
+            if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { medirListaAvisos(); medirListaVagas(); medirListasImpressora(); });
             const temFolhaNova = Boolean(document.querySelector("#painel-trocas .folha-pendente"));
             if (info && info.novaTela && !temFolhaNova) imprimirComprovantes();
             vigiarFolhasNovas();
@@ -1761,7 +2146,11 @@
     // ------------------------------------------------------------------------
     // Ações da tela
     // ------------------------------------------------------------------------
-    UI.registrarAcao("detalhe-missa", alvo => abrirDetalheMissa(alvo.dataset.id, null, alvo.dataset.origem === "realizadas"));
+    // (stopPropagation: o clique no ícone do cartão não chega a mais ninguém)
+    UI.registrarAcao("detalhe-missa", (alvo, evento) => {
+        if (evento) evento.stopPropagation();
+        abrirDetalheMissa(alvo.dataset.id, null, alvo.dataset.origem === "realizadas");
+    });
 
     // Ícone de troca do cartão (ou do detalhe da missa): localiza o comprovante
     // já impresso daquele pedido e o traz ao primeiro plano. Não reimprime: a
@@ -1771,7 +2160,13 @@
         const vindoDoModal = Boolean(document.getElementById("modal-ativo"));
         if (vindoDoModal) UI.fecharModal();
         const item = document.getElementById(`pedido-${id}`);
-        if (!item) { UI.avisar("Não foi possível localizar este pedido."); return; }
+        if (!item) {
+            // Pedido de vaga feito por você: fica no card "Vagas abertas", não na impressora
+            const vaga = document.querySelector(`#vagas-abertas [data-pedido-vaga="${id}"]`);
+            if (vaga) { destacarVaga(vaga); return; }
+            UI.avisar("Não foi possível localizar este pedido.");
+            return;
+        }
         // Comprovante ainda na fila de impressão: aparece pronto para o destaque
         if (item.closest(".folha-pendente")) revelarFolhasNovas();
         // Vindo do modal, o foco volta ao ícone do cartão da mesma missa (o do modal some)
@@ -1786,25 +2181,59 @@
         imprimirComprovantes();
     });
 
+    // Abre um card recolhível antes de mostrar algo dentro dele
+    // (cards recolhíveis pelo próprio estado; os demais pelo "aberto" do Alpine)
+    function abrirCardRecolhivel(secao) {
+        if (!secao) return;
+        if (secao.classList.contains("card-recolhivel")) { abrirCard(secao.id); return; }
+        if (window.Alpine && secao._x_dataStack && "aberto" in window.Alpine.$data(secao)) window.Alpine.$data(secao).aberto = true;
+    }
+
+    // Leva até o pedido de vaga no card "Vagas abertas" e o realça por um instante
+    function destacarVaga(item) {
+        const secao = document.getElementById("vagas-abertas");
+        abrirCardRecolhivel(secao);
+        item.classList.remove("vaga-realcada");
+        void item.offsetWidth;
+        item.classList.add("vaga-realcada");
+        clearTimeout(item._fimRealce);
+        item._fimRealce = setTimeout(() => item.classList.remove("vaga-realcada"), 1600);
+        // rola a lista até o pedido e traz o card à vista
+        medirListaVagas();
+        const lista = item.closest(".lista-vagas");
+        if (lista) lista.scrollTop = item.offsetTop - lista.offsetTop;
+        secao.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    // Ícone da falta informada: abre o card "Vagas abertas" e realça a sua vaga
+    UI.registrarAcao("ir-vaga", alvo => {
+        if (document.getElementById("modal-ativo")) UI.fecharModal();
+        const item = document.querySelector(`#vagas-abertas #vaga-${alvo.dataset.id}`);
+        if (item) destacarVaga(item);
+        else UI.avisar("Não foi possível localizar esta vaga.");
+    });
+
     UI.registrarAcao("rolar-para", alvo => {
         const destino = document.getElementById(alvo.dataset.alvo);
+        abrirCardRecolhivel(destino);
         if (destino) destino.scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
-    // Visto nos avisos: alterna o estado sem redesenhar a tela (mantém a rolagem e a animação)
+    // Visto nos avisos: muda o estado sem redesenhar a tela (mantém a rolagem e a animação).
+    // "Visto" é definitivo: marca uma vez e não volta a "novo" (o botão fica
+    // desabilitado, sem hover e sem clique)
     UI.registrarAcao("marcar-visto", alvo => {
         const ctx = Estado.obterContexto();
         const lista = ctx.estado.avisosDispensados[ctx.membro.id] = dispensados(ctx);
-        const posicao = lista.indexOf(alvo.dataset.chave);
-        const visto = posicao < 0;
-        if (visto) lista.push(alvo.dataset.chave); else lista.splice(posicao, 1);
+        if (lista.includes(alvo.dataset.chave)) return;
+        lista.push(alvo.dataset.chave);
         ctx.salvar();
         const item = alvo.closest("[data-visto]");
-        if (item) item.dataset.visto = visto ? "sim" : "nao";
-        const rotulo = visto ? "Visto" : "Marcar como visto";
-        alvo.setAttribute("aria-pressed", String(visto));
-        alvo.setAttribute("aria-label", rotulo);
-        alvo.title = rotulo;
+        if (item) item.dataset.visto = "sim";
+        alvo.setAttribute("aria-pressed", "true");
+        alvo.setAttribute("aria-label", "Visto");
+        alvo.title = "Visto";
+        alvo.disabled = true;
     });
 
     UI.registrarAcao("dispensar-aviso", alvo => {

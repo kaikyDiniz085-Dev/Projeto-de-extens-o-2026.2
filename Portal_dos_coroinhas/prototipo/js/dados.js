@@ -113,6 +113,16 @@
                 id: "aviso-1",
                 titulo: "Missas de Natal",
                 texto: "As missas da noite de 24/12 e da manhã de 25/12 aparecem como perguntas individuais no fim do formulário. (Aviso de exemplo do protótipo.)"
+            },
+            {
+                id: "aviso-2",
+                titulo: "Ensaio geral",
+                texto: "Ensaio para as celebrações de Natal no sábado, 19/12, às 15h, na igreja. (Aviso de exemplo do protótipo.)"
+            },
+            {
+                id: "aviso-3",
+                titulo: "Túnicas",
+                texto: "Confira se a sua túnica está limpa e passada antes das missas de dezembro. (Aviso de exemplo do protótipo.)"
             }
         ],
         // Perguntas extras copiadas da configuração real do formulário
@@ -182,7 +192,9 @@
         prazoISO: "2026-11-25T23:59",
         mensagemBloqueio: "[TESTE] O prazo do formulário da Matriz foi encerrado. Procure a coordenação.",
         avisos: [
-            { id: "aviso-1", titulo: "[TESTE] Aviso da Matriz", texto: "Formulário de teste da comunidade Matriz. Nenhum dado real." }
+            { id: "aviso-1", titulo: "[TESTE] Aviso da Matriz", texto: "Formulário de teste da comunidade Matriz. Nenhum dado real." },
+            { id: "aviso-2", titulo: "[TESTE] Segundo aviso", texto: "Aviso de teste para conferir a lista de avisos. Nenhum dado real." },
+            { id: "aviso-3", titulo: "[TESTE] Terceiro aviso", texto: "Aviso de teste: a partir deste, a lista de avisos rola por dentro. Nenhum dado real." }
         ],
         perguntas: [
             { id: "perg-1", titulo: "[TESTE] Pode participar do ensaio de Natal?", tipo: "UNICA_RESPOSTA", obrigatoria: true, ajuda: "Pergunta de teste.", opcoes: ["Sim", "Não"] }

@@ -40,7 +40,7 @@
             <li class="flex min-h-[44px] items-center gap-2.5 px-4 py-2 ${eu ? "bg-primaria-50/60" : ""}">
                 <span class="w-[74px] shrink-0">${UI.tagFuncao(posicao.funcao)}</span>
                 <span class="min-w-0 flex-1 truncate text-sm ${!membro ? "italic text-rose-600" : vaga ? "text-slate-400 line-through" : "text-slate-800"}" title="${esc(posicao.detalhe)}">${esc(nomeTexto)}</span>
-                ${eu ? `<span class="shrink-0 rounded-full bg-primaria px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">você</span>` : ""}
+                ${eu ? UI.marca("Você", "marca-voce") : ""}
                 ${complemento ? `<span class="shrink-0">${complemento}</span>` : ""}
             </li>`;
     }
@@ -62,7 +62,7 @@
                         <div class="mt-2 flex flex-wrap items-center gap-2">
                             ${UI.pilulaTurno(missa.turno)}
                             ${UI.seloLiturgico(missa.titulo)}
-                            ${futura ? (temVaga ? UI.pilula("Vaga aberta", "perigo") : "") : UI.pilula("Realizada", "neutro")}
+                            ${futura ? (temVaga ? UI.marca("Vaga aberta", "marca-vaga") : "") : UI.pilula("Realizada", "neutro")}
                         </div>
                     </div>
                     <button type="button" class="btn btn-fantasma btn-icone btn-sm -mr-1.5 -mt-1 text-ambar-700" data-acao="ver-liturgia" data-id="${missa.id}" aria-label="Ver dados litúrgicos" title="Prefácio e marcação do missal">${icone("livro")}</button>
@@ -173,7 +173,16 @@
         });
     });
 
-    UI.registrarAcao("assumir-vaga", alvo => {
+    // No card "Vagas abertas" o pedido começa num interruptor (sem texto): ao tocar,
+    // ele liga (verde) e abre esta confirmação; se ela fechar sem "Aceitar", volta a
+    // desligado (vermelho). Depois de aceito, a tela é redesenhada com o interruptor
+    // travado em ligado (ver itemVagaAberta em js/telas/painel.js).
+    UI.registrarAcao("assumir-vaga", (alvo, evento) => {
+        const interruptor = alvo.closest(".interruptor-vaga");
+        if (interruptor) {
+            if (evento) evento.stopPropagation();
+            interruptor.setAttribute("aria-checked", "true");
+        }
         const ctx = Estado.obterContexto();
         const local = Estado.localizarPosicao(ctx.estado, alvo.dataset.id);
         const titular = Estado.buscarMembro(ctx.estado, local.posicao.membroId);
@@ -191,7 +200,10 @@
                         <p class="text-[13px] leading-relaxed text-slate-600">O pedido vai para a coordenação. A missa entra na sua escala depois da aprovação.</p>
                     </div>`,
             rodape: `<button type="button" class="btn btn-secundario" data-acao="fechar-modal">Cancelar</button>
-                     <button type="button" class="btn btn-primario" data-acao="confirmar-assumir" data-id="${local.posicao.id}">${icone("enviar")}Pedir a vaga</button>`
+                     <button type="button" class="btn btn-primario" data-acao="confirmar-assumir" data-id="${local.posicao.id}">Aceitar</button>`,
+            aoFechar: modal => {
+                if (interruptor && interruptor.isConnected && modal.dataset.confirmado !== "sim") interruptor.setAttribute("aria-checked", "false");
+            }
         });
     });
 
@@ -200,6 +212,9 @@
         const ctx = Estado.obterContexto();
         const resultado = Regras.candidatarVaga(ctx.estado, alvo.dataset.id, ctx.membro);
         if (resultado.ok) ctx.salvar();
+        // Aceito: o interruptor do card fica ligado (a tela é redesenhada travada)
+        const modal = document.getElementById("modal-ativo");
+        if (modal && resultado.ok) modal.dataset.confirmado = "sim";
         UI.fecharModal();
         UI.avisar(resultado.mensagem);
         App.atualizar();

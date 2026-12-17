@@ -180,7 +180,7 @@
     }, true);
 
     document.addEventListener("animationend", evento => {
-        if (evento.animationName === "icone-pop") {
+        if (evento.animationName === "icone-pop" || evento.animationName === "pulso-confirmado") {
             const el = evento.target.closest(".icone-pop");
             if (el) el.classList.remove("icone-pop");
         }

@@ -249,7 +249,7 @@
                     <li class="space-y-1.5 px-4 py-3.5 sm:px-5">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="text-sm font-semibold text-slate-900">${esc(nomeDe(estado, falta.membroId))}</span>
-                            ${falta.tipo === "CONFIRMADA" ? UI.pilula("Confirmada na chamada", "perigo") : UI.pilula(falta.assumidoPorId ? "Informada · vaga assumida" : "Informada pelo membro", "aviso")}
+                            ${falta.tipo === "CONFIRMADA" ? UI.pilula("Confirmada na chamada", "perigo") : UI.pilula(falta.assumidoPorId ? "Informada · vaga assumida" : falta.membroId === ctx.membro.id ? "Informada por você" : "Informada pelo membro", "aviso")}
                         </div>
                         <p class="text-xs text-slate-500">${missa ? esc(descricaoMissa(missa)) : "Missa removida"} · ${esc(falta.funcao)}</p>
                         <p class="text-xs text-slate-600">Justificativa: "${esc(falta.motivo)}" · ${esc(UI.dataHora(falta.registradoEm))}${falta.assumidoPorId ? ` · assumida por ${esc(nomeDe(estado, falta.assumidoPorId))}` : ""}</p>
@@ -441,7 +441,8 @@
                 <li class="item-gestao flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:px-5" data-texto="${esc(UI.normalizarBusca(m.nome))}">
                     <div class="flex min-w-0 flex-1 items-center gap-3">
                         ${UI.avatar(m.nome, "h-8 w-8 text-[11px]", UI.fotoDe(m))}
-                        <span class="min-w-0 truncate text-sm font-medium text-slate-900">${esc(nomeExibicao(m.nome))}${eu ? ' <span class="text-xs font-normal text-slate-400">(você)</span>' : ""}</span>
+                        <span class="min-w-0 truncate text-sm font-medium text-slate-900">${esc(nomeExibicao(m.nome))}</span>
+                        ${eu ? UI.marca("Você", "marca-voce") : ""}
                         ${m.teste ? UI.pilula("Teste", "teste") : ""}
                     </div>
                     <div class="flex gap-2">

@@ -258,16 +258,27 @@
         return `<span class="pilula ${TONS[tom] || TONS.neutro}">${iconeNome ? icone(iconeNome, "h-3.5 w-3.5") : ""}${esc(texto)}</span>`;
     }
 
+    // Marca pequena de identificação ("Você", "Novo") e de situação da posição na
+    // escala ("Vaga aberta", "Falta informada", "Falta confirmada"): um só padrão
+    // visual, nas cores da comunidade ativa (classe .marca em css/estilo.css)
+    function marca(texto, classe = "") {
+        return `<span class="marca ${classe}">${esc(texto)}</span>`;
+    }
+
+    // Situações da posição na escala que usam a marca em vez da pílula colorida
+    const STATUS_MARCA = { PENDENTE: "marca-vaga", FALTA_CONFIRMADA: "marca-falta" };
+
     function selo(status, rotuloAlternativo) {
         const [tom, rotulo] = STATUS[status] || ["neutro", status];
+        if (STATUS_MARCA[status]) return marca(rotuloAlternativo || rotulo, STATUS_MARCA[status]);
         return pilula(rotuloAlternativo || rotulo, tom);
     }
 
     function tagFuncao(funcao) {
         const classes = funcao === "MESTRE"
-            ? "bg-primaria-50 text-primaria-800 ring-primaria-700/15"
-            : "bg-slate-100 text-slate-700 ring-slate-500/10";
-        return `<span class="inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[11px] font-bold tracking-wide ring-1 ring-inset ${classes}">${esc(funcao)}</span>`;
+            ? "text-primaria-800"
+            : "text-slate-700";
+        return `<span class="tag-funcao inline-flex shrink-0 items-center text-[11px] font-bold tracking-wide ${classes}">${esc(funcao)}</span>`;
     }
 
     const ICONES_TURNO = { "Manhã": "sol", "Tarde": "entardecer", "Noite": "lua" };
@@ -464,7 +475,12 @@
     // ------------------------------------------------------------------------
     // Modal: folha inferior no celular, janela central no desktop
     // ------------------------------------------------------------------------
-    function abrirModal({ titulo, subtitulo = "", corpo, rodape = "", largura = "max-w-lg", fixo = false }) {
+    // rodapeDistribuido: os botões do rodapé dividem a largura por igual
+    // (um botão sozinho ocupa a linha toda), no celular e no desktop
+    // aoFechar (opcional): chamada quando este modal sai da tela por qualquer caminho
+    // (X, Cancelar, Esc, clique fora, ação concluída ou outro modal no lugar);
+    // recebe o elemento do modal (ex.: para ler dataset.confirmado)
+    function abrirModal({ titulo, subtitulo = "", corpo, rodape = "", largura = "max-w-lg", fixo = false, rodapeDistribuido = false, aoFechar = null }) {
         fecharModal(true);
         const fundo = document.createElement("div");
         fundo.className = "modal-fundo fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 backdrop-blur-[2px] sm:items-center sm:p-4";
@@ -480,11 +496,14 @@
                     ${fixo ? "" : `<button type="button" class="btn btn-fantasma btn-icone btn-sm -mr-2 -mt-1" data-acao="fechar-modal" aria-label="Fechar">${icone("fechar", "h-5 w-5")}</button>`}
                 </div>
                 <div class="modal-corpo min-h-0 flex-1 overflow-y-auto px-5 py-4">${corpo}</div>
-                ${rodape ? `<div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3 sm:flex-row sm:justify-end [&>*]:w-full sm:[&>*]:w-auto">${rodape}</div>` : ""}
+                ${rodape ? (rodapeDistribuido
+                    ? `<div class="modal-rodape-distribuido border-t border-slate-100 bg-slate-50/70 px-5 py-3">${rodape}</div>`
+                    : `<div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3 sm:flex-row sm:justify-end [&>*]:w-full sm:[&>*]:w-auto">${rodape}</div>`) : ""}
             </div>`;
         fundo.addEventListener("click", evento => {
             if (evento.target === fundo && !fixo) fecharModal();
         });
+        if (aoFechar) fundo._aoFechar = aoFechar;
         document.body.appendChild(fundo);
         document.body.style.overflow = "hidden";
         desenharIcones();
@@ -498,6 +517,7 @@
         const atual = document.getElementById("modal-ativo");
         if (atual) atual.remove();
         if (!imediato) document.body.style.overflow = "";
+        if (atual && atual._aoFechar) atual._aoFechar(atual);
     }
 
     function atualizarCorpoModal(html) {
@@ -581,6 +601,7 @@
         DIAS_LONGOS,
         DIAS_CURTOS,
         pilula,
+        marca,
         selo,
         tagFuncao,
         pilulaTurno,

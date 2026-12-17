@@ -69,6 +69,74 @@ body[data-tema] { background-color: rgb(var(--fundo)); }
    + 1px da borda superior da lista (box-sizing: border-box). */
 .lista-realizadas > li > button { min-height: 3.75rem; }
 .lista-realizadas { max-height: calc(3 * 3.75rem + 3px); }
+/* Vagas abertas: no máximo 2 missas à vista (altura medida no JS); esta é a reserva antes da medição */
+.lista-vagas { max-height: 22rem; }
+/* Cards recolhíveis da tela inicial ("Vagas abertas" e "Missas já realizadas"):
+   a altura anima com grid-template-rows (1fr <-> 0fr) e o conteúdo, que segue
+   no layout (só recortado), esmaece e desliza um pouco. Nada é medido em JS
+   durante o movimento; a seta gira no mesmo ritmo. */
+.card-recolhivel { --ritmo-card: .24s cubic-bezier(.22, 1, .36, 1); }
+.alternar-card:focus-visible { outline: 2px solid rgb(var(--primaria-700)); outline-offset: -2px; }
+.seta-card { display: inline-flex; transform: rotate(180deg); transition: transform var(--ritmo-card); }
+.card-recolhivel[data-recolhido] .seta-card { transform: rotate(0deg); }
+.card-conteudo { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--ritmo-card); }
+.card-conteudo-interno { min-height: 0; overflow: hidden; transition: opacity .2s ease, transform var(--ritmo-card); }
+.card-recolhivel[data-recolhido] .card-conteudo { grid-template-rows: 0fr; }
+.card-recolhivel[data-recolhido] .card-conteudo-interno { opacity: 0; transform: translateY(-4px); }
+.card-recolhivel[data-sem-transicao] :is(.card-conteudo, .card-conteudo-interno, .seta-card) { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+    .card-conteudo, .card-conteudo-interno, .seta-card { transition: none; }
+}
+/* "Vagas abertas": cada missa numa folha própria, separada das vizinhas por
+   um respiro no fundo do card e um fio sutil; o cabeçalho (dia, data,
+   horário e função) tem um tingimento bem leve da cor da comunidade. */
+.lista-vagas { display: grid; gap: 8px; padding: 8px; background-color: rgb(var(--fundo)); }
+.item-vaga-aberta {
+    overflow: hidden; border-radius: 10px; background-color: #fff;
+    box-shadow: inset 0 0 0 1px rgb(var(--borda));
+    transition: background-color .6s ease;
+}
+.item-vaga-aberta.vaga-realcada { background-color: rgb(var(--primaria-50)); transition: none; }
+.vaga-cabecalho {
+    display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+    background-color: rgb(var(--primaria-50) / .55);
+    border-bottom: 1px solid rgb(var(--borda) / .8);
+}
+.vaga-cabecalho .missa-vaga { margin: -4px -6px; padding: 4px 6px; transition: background-color .15s ease; }
+.vaga-cabecalho .missa-vaga:hover, .vaga-cabecalho .missa-vaga:focus-visible { background-color: rgb(255 255 255 / .7); }
+.vaga-corpo { padding: 10px 12px 12px; }
+.vaga-corpo > .linha-tempo:first-child { margin-top: 0; }
+.vaga-origem { font-size: 13px; line-height: 1.45; color: rgb(51 65 85); }
+.vaga-origem-sep { margin: 0 6px; color: rgb(148 163 184); }
+.vaga-frase { margin-top: 4px; font-size: 13px; line-height: 1.45; color: rgb(51 65 85); }
+@media (min-width: 640px) {
+    .vaga-cabecalho { padding-left: 14px; padding-right: 14px; }
+    .vaga-corpo { padding-left: 14px; padding-right: 14px; }
+}
+
+/* Interruptor do pedido de vaga (sem texto): desligado em vermelho sóbrio,
+   ligado no verde de confirmação; depois de aceito fica travado em ligado */
+.interruptor-vaga {
+    position: relative; display: inline-flex; flex-shrink: 0; align-items: center;
+    width: 44px; height: 24px; border-radius: 999px; cursor: pointer;
+    background-color: rgb(190 18 60);
+    box-shadow: inset 0 1px 2px rgb(15 23 42 / .18);
+    transition: background-color .2s ease;
+}
+/* área de toque maior que o desenho */
+.interruptor-vaga::before { content: ""; position: absolute; inset: -10px -4px; }
+.botao-interruptor {
+    position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 999px;
+    background-color: #fff; box-shadow: 0 1px 2px rgb(15 23 42 / .3);
+    transition: transform .2s cubic-bezier(.22, 1, .36, 1);
+}
+.interruptor-vaga[aria-checked="true"] { background-color: rgb(5 150 105); }
+.interruptor-vaga[aria-checked="true"] .botao-interruptor { transform: translateX(20px); }
+.interruptor-vaga:not(:disabled):hover { background-color: rgb(159 18 57); }
+.interruptor-vaga[aria-checked="true"]:not(:disabled):hover { background-color: rgb(4 120 87); }
+.interruptor-vaga:disabled { cursor: default; }
+.interruptor-vaga:focus-visible { outline: 2px solid rgb(var(--primaria) / .5); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .interruptor-vaga, .botao-interruptor { transition: none; } }
 
 /* Ícones interativos dos cartões: micro-movimento no hover, "pop" no clique */
 #tela-inicio .superficie :is(button, a) svg, .interativo svg {
@@ -89,19 +157,83 @@ body[data-tema] { background-color: rgb(var(--fundo)); }
     #tela-inicio .superficie :is(button, a) svg, .interativo svg, .icone-pop svg { transition: none; animation: none; transform: none !important; }
 }
 
+/* Marca de identificação e situação ("Você", "Novo", "Vaga aberta", "Falta
+   informada"...): um só padrão em todo o portal, nas cores da comunidade
+   ativa (vinho na São Judas, azul na Matriz) via --primaria-* */
+.marca {
+    display: inline-flex; flex-shrink: 0; align-items: center; height: 1rem;
+    padding: 0 .25rem; border-radius: .25rem; white-space: nowrap; vertical-align: middle;
+    background-color: rgb(var(--primaria-50));
+    color: rgb(var(--primaria-900));
+    box-shadow: inset 0 0 0 1px rgb(var(--primaria-700) / .2);
+    font-size: 9.5px; font-weight: 600; line-height: 1; letter-spacing: .06em; text-transform: uppercase;
+}
+
 /* Avisos da coordenação: "novo" x "visto" */
 [data-visto] { transition: background-color .25s ease; }
 [data-visto="nao"] { background-color: rgb(var(--primaria-50) / .55); }
 [data-visto="sim"] .marca-novo { display: none; }
 [data-visto="sim"] .titulo-aviso { color: rgb(51 65 85); font-weight: 500; }
-.botao-visto {
-    background: #fff; color: rgb(100 116 139);
-    box-shadow: inset 0 0 0 1.5px rgb(203 213 225);
-    transition: background-color .2s ease, color .2s ease, box-shadow .2s ease;
+/* Botão "visto": o mesmo símbolo verde de confirmação (circle-check, 22px,
+   emerald-600), começando só contornado. Ao marcar, o círculo se preenche de
+   verde e o check fica branco; o verde não muda com a comunidade. */
+.botao-visto { transition: background-color .2s ease; }
+.botao-visto:hover { background-color: rgb(236 253 245); }
+.botao-visto svg circle { fill: transparent; transition: fill .2s ease; }
+.botao-visto svg path { transition: stroke .2s ease; }
+[data-visto="sim"] .botao-visto svg circle { fill: rgb(5 150 105); }
+[data-visto="sim"] .botao-visto svg path { stroke: #fff; }
+/* Visto é definitivo: depois de marcado, o botão não reage a hover nem clique */
+[data-visto="sim"] .botao-visto { pointer-events: none; cursor: default; }
+
+/* Confirmado (cartões das missas, missas já realizadas, histórico, detalhes):
+   indicador fixo, já preenchido de verde com o check branco. Não é botão e
+   não se mexe no hover da fileira que o contém. */
+.icone-confirmado svg circle { fill: rgb(5 150 105); }
+.icone-confirmado svg path { stroke: #fff; }
+.icone-confirmado svg { transition: none; transform: none !important; }
+/* No cartão da missa o confirmado é botão (abre os detalhes): mesmo verde
+   preenchido, sem animação de preenchimento; realce sutil no hover e um
+   pulso curto no clique (a classe .icone-pop vem de js/interacao.js). */
+.botao-confirmado { cursor: pointer; transition: background-color .15s ease; }
+.botao-confirmado svg circle { fill: rgb(5 150 105); }
+.botao-confirmado svg path { stroke: #fff; }
+@media (hover: hover) {
+    .botao-confirmado:hover { background-color: rgb(236 253 245); }
+    /* sem o giro genérico dos ícones da tela inicial */
+    html:not([data-rolando]) #tela-inicio .botao-confirmado.botao-confirmado:hover svg { transform: none; }
 }
-.botao-visto:hover { color: rgb(5 150 105); box-shadow: inset 0 0 0 1.5px rgb(52 211 153); }
-[data-visto="sim"] .botao-visto { background: rgb(5 150 105); color: #fff; box-shadow: none; }
-[data-visto="sim"] .botao-visto:hover { background: rgb(4 120 87); color: #fff; }
+.botao-confirmado.icone-pop svg { animation: pulso-confirmado .22s cubic-bezier(.22, 1, .36, 1); }
+@keyframes pulso-confirmado {
+    0% { transform: scale(1); }
+    45% { transform: scale(.86); }
+    100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .botao-confirmado.icone-pop svg { animation: none; } }
+
+/* Avisos da coordenação: recolher/expandir pelo cabeçalho (seta gira 180°).
+   A altura anima com grid-template-rows (1fr <-> 0fr), sem medir em JS. */
+/* O cabeçalho segue o de "Missas já realizadas" (classes no próprio HTML) */
+.alternar-avisos:focus-visible { outline: 2px solid rgb(var(--primaria) / .5); outline-offset: -2px; }
+.seta-avisos { display: inline-flex; transition: transform .3s cubic-bezier(.2, .8, .2, 1); transform: rotate(180deg); }
+#painel-avisos[data-recolhido] .seta-avisos { transform: rotate(0deg); }
+.cabecalho-avisos { transition: border-color .3s ease; }
+#painel-avisos[data-recolhido] .cabecalho-avisos { border-bottom-color: transparent; }
+.avisos-conteudo { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .3s cubic-bezier(.2, .8, .2, 1); }
+.avisos-conteudo-interno { min-height: 0; overflow: hidden; }
+#painel-avisos[data-recolhido] .avisos-conteudo { grid-template-rows: 0fr; }
+#painel-avisos[data-sem-transicao] :is(.avisos-conteudo, .seta-avisos, .cabecalho-avisos) { transition: none; }
+/* Lista: no máximo 2 avisos visíveis; a partir do 3º, rola (altura exata
+   medida em js/telas/painel.js; o valor abaixo é só a reserva sem script) */
+.lista-avisos { max-height: 15rem; }
+@media (prefers-reduced-motion: reduce) {
+    .avisos-conteudo, .seta-avisos, .cabecalho-avisos { transition: none; }
+}
+
+/* Modal com rodapé distribuído (Detalhes da missa): os botões dividem a
+   largura por igual; um botão sozinho ocupa a linha toda */
+.modal-rodape-distribuido { display: flex; gap: .5rem; }
+.modal-rodape-distribuido > * { flex: 1 1 0; min-width: 0; }
 
 /* "Preencher": pílula fina, fundo tênue na cor da comunidade; preenche no hover */
 .botao-preencher {
@@ -135,12 +267,13 @@ body[data-tema] { background-color: rgb(var(--fundo)); }
 }
 @media (prefers-reduced-motion: reduce) { .mao-deslize { animation: none; } }
 
-/* Histórico: zebrado uniforme e filtro por função */
+/* Histórico: zebrado uniforme e filtro por função (o de data é um <select> no padrão do Período) */
 #lista-historico > li { background-color: #fff; }
 #lista-historico > li.zebra-escura { background-color: rgb(var(--fundo)); }
+/* Funções: só tipografia (sem caixa nem contorno); a ativa fica sublinhada */
 .chip-filtro { cursor: pointer; }
-.chip-filtro:hover { filter: brightness(.97); }
-.chip-filtro[aria-pressed="true"] { outline: 2px solid rgb(var(--primaria)); outline-offset: 2px; }
+.chip-filtro:hover { background-color: rgb(15 23 42 / .04); }
+.chip-filtro[aria-pressed="true"] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
 .filtros-funcao[data-ativo="sim"] .chip-filtro[aria-pressed="false"] { opacity: .5; }
 
 /* Ícone "aguardando": giro lento e contínuo (pausa durante o "pop" do clique).
@@ -317,6 +450,10 @@ body[data-tema] { background-color: rgb(var(--fundo)); }
    comprovantes, a borda de cima do seguinte também é picotada (o vão
    mostra o fundo da página). Máscaras CSS, sem imagens. */
 .lista-recibos { background: transparent; padding-bottom: 6px; }
+/* Recebidos, Avisos e Enviados com a mesma regra de rolagem: teto de
+   min(440px, 60vh) e, com 2+ folhas, a 1ª inteira e parte da 2ª
+   (--limite-lista, medido em js/telas/painel.js) */
+#painel-trocas .lista-trocas { max-height: min(440px, 60vh, var(--limite-lista, 440px)); }
 .lista-recibos > li, .topo-secao, .folha-destaque {
     background-color: rgb(var(--papel, 255 255 255));
     background-image: var(--textura-papel, none);
@@ -336,13 +473,38 @@ body[data-tema] { background-color: rgb(var(--fundo)); }
 /* No celular a folha ocupa quase toda a largura (datas e horários inteiros) */
 @media (max-width: 639px) {
     :is(.papel-impressora, .folha-destaque) .item-troca { padding-left: 12px; padding-right: 12px; }
-    /* Linha da missa mais compacta no celular para não cortar o horário */
-    :is(.papel-impressora, .folha-destaque) .missa-troca { gap: 6px; padding-left: 4px; padding-right: 2px; }
-    :is(.papel-impressora, .folha-destaque) .missa-troca .chip-funcao { padding-left: 6px; padding-right: 6px; }
 }
-@media (max-width: 379px) {
-    :is(.papel-impressora, .folha-destaque) .missa-troca { font-size: 12px; }
+
+/* Conteúdo da folha, em quatro blocos sem caixas nem divisórias internas:
+   cabeçalho (tipo) -> celebração (data, horário e comunidade) -> envolvidos -> base (andamento
+   e ações). Só um picote tracejado separa a base do resto, como no papel. */
+.folha-cabecalho { display: flex; align-items: center; }
+.folha-tipo {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+    color: rgb(100 116 139);
 }
+
+.folha-missas { margin-top: 8px; display: grid; gap: 2px; }
+.missa-troca {
+    display: flex; align-items: center; gap: 8px;
+    width: calc(100% + 12px); margin: 0 -6px; padding: 6px;
+    border-radius: 8px; text-align: left; transition: background-color .15s ease;
+}
+.missa-troca:hover, .missa-troca:focus-visible { background-color: rgb(var(--fundo)); outline: none; }
+.missa-quando { display: block; font-size: 15px; font-weight: 700; line-height: 1.3; color: rgb(15 23 42); font-variant-numeric: tabular-nums; }
+.missa-comunidade { font-weight: 500; color: rgb(71 85 105); }
+.missa-papel { display: block; margin-top: 4px; font-size: 13px; color: rgb(51 65 85); }
+.missa-seta { flex-shrink: 0; color: rgb(148 163 184); }
+.missa-removida { padding: 4px 0; font-size: 13px; color: rgb(71 85 105); }
+
+.folha-pessoa { margin-top: 10px; display: flex; align-items: center; gap: 8px; font-size: 13px; color: rgb(51 65 85); }
+.motivo-pedido { margin-top: 6px; font-size: 13px; line-height: 1.4; color: rgb(51 65 85); }
+.motivo-rotulo { margin-right: 4px; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: rgb(100 116 139); }
+
+.folha-base { margin-top: 12px; border-top: 1px dashed rgb(203 213 225); }
+.folha-base .linha-tempo { margin-top: 12px; }
+.folha-acoes { margin-top: 12px; }
 
 /* Faixas de seção impressas:
    - RECEBIDOS e ENVIADOS: impressão térmica invertida (bloco cheio na cor
