@@ -671,12 +671,19 @@
                 </li>`;
         };
 
+        // Folhas novas ainda não impressas (ver "Folha nova" mais abaixo). Se todas
+        // as folhas de ENVIADOS forem novas, a seção inteira sai junto da fenda.
+        const enviadoPendente = e => e.tipo === "troca" && folhaPendente(ctx, e.item.id);
+        const pendentesEnviados = enviados.filter(enviadoPendente);
+        const secaoEnviadosNova = enviados.length > 0 && pendentesEnviados.length === enviados.length;
+        const folhaNova = troca => !secaoEnviadosNova && folhaPendente(ctx, troca.id);
+
         const itemEnviado = troca => {
             const colega = Estado.buscarMembro(ctx.estado, troca.substitutoId);
             const origem = Estado.localizarPosicao(ctx.estado, troca.posicaoOrigemId);
             const destino = troca.posicaoDestinoId ? Estado.localizarPosicao(ctx.estado, troca.posicaoDestinoId) : null;
             return `
-                <li class="item-troca px-4 py-3.5 sm:px-5" id="pedido-${troca.id}" data-status="${troca.status}">
+                <li class="item-troca px-4 py-3.5 sm:px-5 ${folhaNova(troca) ? "folha-pendente" : ""}" id="pedido-${troca.id}" data-status="${troca.status}" ${folhaNova(troca) ? `data-folha-pendente="${troca.id}"` : ""}>
                     <p class="truncate text-sm text-slate-900">${esc(troca.tipo)} com <span class="font-semibold">${esc(nomeLista(colega))}</span></p>
                     <div class="mt-2 space-y-0.5 rounded-lg border border-borda bg-fundo/60 p-1">
                         ${botaoMissa(troca.tipo === "Troca" ? "Sua missa" : "", origem)}
@@ -748,13 +755,15 @@
             Enviados: { classe: "faixa-enviados", icone: "enviado" },
             Avisos: { classe: "faixa-avisos", icone: "alerta" }
         };
-        const grupo = (rotulo, itens, total) => itens ? `
-            <div data-grupo-trocas="${rotulo}">
+        // total: o que já está impresso; a contagem sobe quando uma folha nova sai.
+        // pendentes: ids das folhas da seção inteira, quando ela toda é nova.
+        const grupo = (rotulo, itens, total, pendentes = []) => itens ? `
+            <div data-grupo-trocas="${rotulo}" ${pendentes.length ? `class="folha-pendente" data-folha-pendente="${pendentes.join(",")}"` : ""}>
                 <div class="topo-secao">
                     <h3 class="faixa-secao ${FAIXAS[rotulo].classe}">
                         <span class="icone-faixa" aria-hidden="true">${icone(FAIXAS[rotulo].icone, "h-4 w-4")}</span>
                         <span class="rotulo-faixa">${rotulo}</span>
-                        ${total ? `<span class="guia-faixa" aria-hidden="true"></span><span class="total-faixa">${String(total).padStart(2, "0")}<span class="sr-only"> ${total === 1 ? "pedido" : "pedidos"}</span></span>` : ""}
+                        ${total ? `<span class="guia-faixa" aria-hidden="true"></span><span class="total-faixa">${totalFaixa(total)}</span>` : ""}
                     </h3>
                 </div>
                 <ul class="lista-trocas lista-recibos rolagem-fina max-h-[min(440px,60vh)] overflow-y-auto overscroll-contain">${itens}</ul>
@@ -784,7 +793,9 @@
                     <div class="papel-impressora">
                         ${grupo("Recebidos", recebidos.map(e => htmlItem(e, itemVagaRecebida, itemRecebido)).join(""), recebidos.length)}
                         ${grupo("Avisos", recusas.map(t => itemAviso(t, "recusa")).join("") + recusasVaga.map(itemVagaReprovada).join("") + atrasos.map(t => itemAviso(t, "atraso")).join(""))}
-                        ${grupo("Enviados", enviados.map(e => htmlItem(e, itemVagaEnviada, itemEnviado)).join(""), enviados.length)}
+                        ${grupo("Enviados", enviados.map(e => htmlItem(e, itemVagaEnviada, itemEnviado)).join(""),
+                            secaoEnviadosNova ? enviados.length : enviados.length - pendentesEnviados.length,
+                            secaoEnviadosNova ? pendentesEnviados.map(e => e.item.id) : [])}
                     </div>
                 </div>
             </section>`;
@@ -821,6 +832,142 @@
         };
         papel.addEventListener("animationend", aoTerminar);
         encerrarImpressao = concluir;
+    }
+
+    // ------------------------------------------------------------------------
+    // Folha nova: pedido de troca/substituição recém-enviado
+    // O pedido é salvo na hora, mas a folha fica "pendente de impressão":
+    // recolhida dentro do cabeçote (css: .folha-pendente). Um IntersectionObserver
+    // vigia o ponto exato onde ela vai sair; quando o usuário chega perto (com
+    // o modal já fechado), a folha é impressa sozinha, empurrando as anteriores.
+    // Ao terminar, a pendência é apagada: rolar de novo não reimprime (só o
+    // botão do cabeçote reimprime). A fila fica em memória, por membro.
+    // ------------------------------------------------------------------------
+    const folhasNovas = new Map(); // "membro|pedido" -> "pendente" | "imprimindo"
+    const chaveFolha = (membroId, pedidoId) => `${membroId}|${pedidoId}`;
+    const folhaPendente = (ctx, pedidoId) => folhasNovas.get(chaveFolha(ctx.membro.id, pedidoId)) === "pendente";
+    const totalFaixa = total => `<span class="numero-faixa">${String(total).padStart(2, "0")}</span><span class="sr-only"> ${total === 1 ? "pedido" : "pedidos"}</span>`;
+    const reduzirMovimento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    function enfileirarFolha(ctx, pedidoId) {
+        folhasNovas.set(chaveFolha(ctx.membro.id, pedidoId), "pendente");
+    }
+
+    // Recalcula a contagem impressa na faixa da seção (só folhas já impressas)
+    function atualizarTotalFaixa(elemento) {
+        const secao = elemento.closest("[data-grupo-trocas]");
+        const total = secao && secao.querySelector(".total-faixa");
+        if (!total) return;
+        const impressas = secao.querySelectorAll(".lista-recibos > li:not(.folha-pendente)").length;
+        total.innerHTML = totalFaixa(impressas);
+    }
+
+    function marcarFolhas(elemento, situacao) {
+        const ctx = Estado.obterContexto();
+        if (!ctx) return;
+        elemento.dataset.folhaPendente.split(",").forEach(id => {
+            const chave = chaveFolha(ctx.membro.id, id);
+            if (situacao) folhasNovas.set(chave, situacao); else folhasNovas.delete(chave);
+        });
+    }
+
+    let observadorFolhas = null;
+    let esperaModal = null;
+    let conferirAoRolar = null;
+    function pararVigia() {
+        if (observadorFolhas) observadorFolhas.disconnect();
+        observadorFolhas = null;
+        clearTimeout(esperaModal);
+        if (conferirAoRolar) window.removeEventListener("scroll", conferirAoRolar);
+        conferirAoRolar = null;
+    }
+
+    // Mostra as folhas novas já prontas, sem animação (movimento reduzido,
+    // reimpressão manual ou destaque de um comprovante ainda não impresso)
+    function revelarFolhasNovas() {
+        pararVigia();
+        document.querySelectorAll("#painel-trocas .folha-pendente").forEach(folha => {
+            folha.classList.remove("folha-pendente");
+            marcarFolhas(folha, null);
+            atualizarTotalFaixa(folha);
+        });
+    }
+
+    // Chamada a cada desenho da tela de Início
+    function vigiarFolhasNovas() {
+        pararVigia();
+        const pendentes = [...document.querySelectorAll("#painel-trocas .folha-pendente")];
+        if (!pendentes.length) return;
+        if (reduzirMovimento() || !("IntersectionObserver" in window)) { revelarFolhasNovas(); return; }
+        // O observador acompanha o ponto de saída na área visível (abaixo do topo
+        // fixo e acima da barra inferior do celular). Enquanto ele está visível,
+        // "perto" = nos dois terços de cima da tela (sobra espaço para ver a
+        // folha descer) ou a página já no fim, sem como rolar mais.
+        const perto = () => pendentes.some(folha => {
+            if (!folha.isConnected) return false;
+            const topo = folha.getBoundingClientRect().top;
+            const noFim = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+            return topo >= 64 && topo <= window.innerHeight - 64 && (topo <= window.innerHeight * 0.67 || noFim);
+        });
+        const visiveis = new Set();
+        conferirAoRolar = () => {
+            if (!perto()) return;
+            pararVigia();
+            imprimirFolhasNovas();
+        };
+        observadorFolhas = new IntersectionObserver(entradas => {
+            entradas.forEach(e => e.isIntersecting ? visiveis.add(e.target) : visiveis.delete(e.target));
+            if (visiveis.size) {
+                window.addEventListener("scroll", conferirAoRolar, { passive: true });
+                conferirAoRolar();
+            } else if (conferirAoRolar) {
+                window.removeEventListener("scroll", conferirAoRolar);
+            }
+        }, { rootMargin: "-64px 0px -64px 0px", threshold: 0 });
+        pendentes.forEach(folha => observadorFolhas.observe(folha));
+    }
+
+    // Imprime as pendentes uma de cada vez, de baixo para cima: a mais recente
+    // (primeira da lista) sai por último e fica no topo
+    function imprimirFolhasNovas() {
+        if (document.getElementById("modal-ativo") || document.querySelector(".destaque-folha")) {
+            esperaModal = setTimeout(imprimirFolhasNovas, 250);
+            return;
+        }
+        const pendentes = [...document.querySelectorAll("#painel-trocas .folha-pendente")];
+        const proxima = pendentes[pendentes.length - 1];
+        if (proxima) imprimirFolhaNova(proxima, imprimirFolhasNovas);
+    }
+
+    function imprimirFolhaNova(folha, aoTerminar) {
+        const impressora = document.getElementById("painel-trocas");
+        if (!impressora || !folha.isConnected) return;
+        if (encerrarImpressao) encerrarImpressao();
+        marcarFolhas(folha, "imprimindo");
+        const lista = folha.closest(".lista-trocas");
+        if (lista) lista.scrollTop = 0;
+        // Mede a folha já aberta e começa a animação no mesmo quadro (sem piscar)
+        folha.classList.remove("folha-pendente");
+        folha.style.setProperty("--margem-final", getComputedStyle(folha).marginTop);
+        folha.style.setProperty("--altura-folha", `${folha.offsetHeight}px`);
+        folha.classList.add("folha-saindo");
+        impressora.classList.add("imprimindo-nova");
+        atualizarTotalFaixa(folha);
+        // O som só toca se o áudio do portal estiver liberado e ativado
+        if (window.Interacao) window.Interacao.tocar("impressao");
+        const garantia = setTimeout(() => concluir(), 3200); // impressão: 2,5 s
+        const aoAcabar = evento => { if (evento.target === folha) concluir(); };
+        const concluir = () => {
+            clearTimeout(garantia);
+            folha.removeEventListener("animationend", aoAcabar);
+            folha.classList.remove("folha-saindo");
+            folha.style.removeProperty("--margem-final");
+            folha.style.removeProperty("--altura-folha");
+            impressora.classList.remove("imprimindo-nova");
+            marcarFolhas(folha, null);
+            if (aoTerminar) aoTerminar();
+        };
+        folha.addEventListener("animationend", aoAcabar);
     }
 
     // ------------------------------------------------------------------------
@@ -1602,7 +1749,11 @@
                 folha.tabIndex = 0;
                 folha.setAttribute("aria-description", "Abrir comprovante em destaque");
             });
-            if (info && info.novaTela) imprimirComprovantes();
+            // Com folha nova na fila, a impressão de entrada fica para ela (sai
+            // sozinha quando o usuário chegar perto); sem folha nova, imprime tudo
+            const temFolhaNova = Boolean(document.querySelector("#painel-trocas .folha-pendente"));
+            if (info && info.novaTela && !temFolhaNova) imprimirComprovantes();
+            vigiarFolhasNovas();
         }
     };
 
@@ -1620,13 +1771,19 @@
         if (vindoDoModal) UI.fecharModal();
         const item = document.getElementById(`pedido-${id}`);
         if (!item) { UI.avisar("Não foi possível localizar este pedido."); return; }
+        // Comprovante ainda na fila de impressão: aparece pronto para o destaque
+        if (item.closest(".folha-pendente")) revelarFolhasNovas();
         // Vindo do modal, o foco volta ao ícone do cartão da mesma missa (o do modal some)
         const gatilho = vindoDoModal ? document.querySelector(`#minhas-escalas [data-acao="ir-pedido"][data-pedido="${id}"]`) : alvo;
         destacarComprovante(item, gatilho);
     });
 
-    // Botão físico do cabeçote: recolhe e imprime as folhas de novo
-    UI.registrarAcao("reimprimir-folhas", () => imprimirComprovantes());
+    // Botão físico do cabeçote: recolhe e imprime as folhas de novo (as novas
+    // ainda na fila entram nessa mesma impressão)
+    UI.registrarAcao("reimprimir-folhas", () => {
+        revelarFolhasNovas();
+        imprimirComprovantes();
+    });
 
     UI.registrarAcao("rolar-para", alvo => {
         const destino = document.getElementById(alvo.dataset.alvo);
@@ -1826,6 +1983,10 @@
             return;
         }
         ctx.salvar();
+        // A folha do novo pedido entra na fila: só é impressa quando o usuário
+        // chegar perto da mini impressora (ver "Folha nova")
+        const novo = ctx.estado.trocas[ctx.estado.trocas.length - 1];
+        if (novo) enfileirarFolha(ctx, novo.id);
         UI.fecharModal();
         UI.avisar(`${resultado.mensagem} Para testar a resposta, entre com o perfil do colega.`);
         App.atualizar();

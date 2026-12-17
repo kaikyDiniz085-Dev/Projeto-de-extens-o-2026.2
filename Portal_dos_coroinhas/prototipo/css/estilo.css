@@ -393,6 +393,54 @@ body[data-tema] { background-color: rgb(var(--fundo)); }
     to { opacity: .3; box-shadow: 0 0 0 2px rgb(16 185 129 / 0), inset 0 -1px 1px rgb(0 0 0 / .2); }
 }
 
+/* ---- Folha nova (pedido de troca/substituição recém-enviado) ----
+   Fica recolhida dentro do cabeçote (sem altura, invisível) até o usuário
+   chegar perto do ponto onde ela vai sair; então é impressa sozinha. */
+#painel-trocas .folha-pendente {
+    height: 0; min-height: 0; margin-top: 0; padding-top: 0; padding-bottom: 0;
+    border: 0; overflow: hidden; visibility: hidden;
+}
+/* Enquanto a nova não sai, a folha seguinte continua sendo a primeira da lista */
+.lista-recibos > li.folha-pendente + li {
+    margin-top: 0;
+    -webkit-mask: var(--zz-baixo), var(--liso-cima); mask: var(--zz-baixo), var(--liso-cima);
+}
+/* Saída da folha nova: ela desce da fenda nos mesmos 11 avanços do motor de
+   passo da impressão completa e empurra para baixo as folhas já impressas.
+   A margem negativa recolhe a parte ainda "dentro" da impressora (as de baixo
+   sobem junto) e o recorte esconde essa parte; a borda de baixo sai primeiro.
+   --altura-folha e --margem-final são medidas pelo script na hora. */
+#painel-trocas .folha-saindo {
+    animation: sair-da-fenda var(--tempo-impressao) cubic-bezier(.45, 0, .3, 1) both;
+}
+/* Quando a seção inteira é nova, a margem negativa não "vaza" para o papel
+   (sem colapso de margens): o papel cresce e a sombra do cabeçote fica no lugar */
+.imprimindo-nova .papel-impressora { display: flow-root; }
+@keyframes sair-da-fenda {
+    0%   { margin-top: calc(var(--margem-final) - var(--altura-folha));         clip-path: inset(var(--altura-folha) 0 0 0); }
+    9%   { margin-top: calc(var(--margem-final) - var(--altura-folha) * .95);   clip-path: inset(calc(var(--altura-folha) * .95) 0 0 0); }
+    18%  { margin-top: calc(var(--margem-final) - var(--altura-folha) * .87);   clip-path: inset(calc(var(--altura-folha) * .87) 0 0 0); }
+    27%  { margin-top: calc(var(--margem-final) - var(--altura-folha) * .77);   clip-path: inset(calc(var(--altura-folha) * .77) 0 0 0); }
+    36%  { margin-top: calc(var(--margem-final) - var(--altura-folha) * .655);  clip-path: inset(calc(var(--altura-folha) * .655) 0 0 0); }
+    45%  { margin-top: calc(var(--margem-final) - var(--altura-folha) * .535);  clip-path: inset(calc(var(--altura-folha) * .535) 0 0 0); }
+    55%  { margin-top: calc(var(--margem-final) - var(--altura-folha) * .415);  clip-path: inset(calc(var(--altura-folha) * .415) 0 0 0); }
+    64%  { margin-top: calc(var(--margem-final) - var(--altura-folha) * .30);   clip-path: inset(calc(var(--altura-folha) * .30) 0 0 0); }
+    73%  { margin-top: calc(var(--margem-final) - var(--altura-folha) * .20);   clip-path: inset(calc(var(--altura-folha) * .20) 0 0 0); }
+    82%  { margin-top: calc(var(--margem-final) - var(--altura-folha) * .115);  clip-path: inset(calc(var(--altura-folha) * .115) 0 0 0); }
+    91%  { margin-top: calc(var(--margem-final) - var(--altura-folha) * .05);   clip-path: inset(calc(var(--altura-folha) * .05) 0 0 0); }
+    100% { margin-top: var(--margem-final);                                     clip-path: inset(0 0 0 0); }
+}
+/* Cabeçote durante a saída da folha nova: visor "Imprimindo" e LED piscando
+   (o botão de reimprimir não gira: ele só gira na reimpressão manual) */
+.imprimindo-nova .visor-impressora .status-pronta { display: none; }
+.imprimindo-nova .visor-impressora .status-imprimindo { display: inline; }
+.imprimindo-nova .led-impressora {
+    animation: led-imprimindo calc(var(--tempo-impressao) / 8) ease-in-out 8 alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+    #painel-trocas .folha-saindo, .imprimindo-nova .led-impressora { animation: none; }
+}
+
 /* ---- Comprovante em destaque (ícone de troca do cartão da missa) ----
    A folha vinculada é erguida da lista e trazida ao primeiro plano, sobre
    um fundo escurecido e levemente desfocado. Mantém o visual do papel
