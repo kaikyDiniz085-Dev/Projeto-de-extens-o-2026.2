@@ -1,0 +1,1152 @@
+/* ============================================================================
+   PORTAL DO COROINHA (protótipo): estilos próprios
+   Extraídos do index.html. O Tailwind (Play CDN) continua gerando, no
+   navegador, os utilitários usados no HTML e nos scripts.
+
+   A ORDEM DAS SEÇÕES REPRODUZ A CASCATA DE ANTES DA EXTRAÇÃO:
+   1) Comportamentos que o Tailwind não cobre (era o <style> comum do index).
+   2) Reset do Tailwind (preflight v3.4.17). Antes vinha do CDN; agora está
+      aqui, com o preflight desligado no CDN (corePlugins no index.html),
+      para que os componentes continuem DEPOIS do reset e ANTES dos
+      utilitários, como era com o <style type="text/tailwindcss">.
+   3) Base e componentes: eram o <style type="text/tailwindcss"> com @apply.
+      Estão em CSS puro, idênticos ao que o CDN gerava; cada componente
+      traz, em comentário, o @apply de origem. Para mudar um componente,
+      edite as propriedades (o navegador não interpreta @apply em .css).
+   ============================================================================ */
+
+
+/* ============================================================================
+   1) Comportamentos que o Tailwind não cobre: tema, superfícies, transições, impressão
+   ============================================================================ */
+/* Paleta da comunidade ativa (canais RGB, para aceitar transparência no Tailwind).
+   Padrão e Matriz: azul-marinho institucional. */
+:root {
+    --primaria-50: 239 246 255; --primaria-100: 219 234 254; --primaria-200: 191 219 254;
+    --primaria-300: 147 197 253; --primaria-400: 96 165 250; --primaria-500: 59 130 246;
+    --primaria-600: 37 99 235; --primaria-700: 29 78 216; --primaria-800: 30 64 175;
+    --primaria-900: 30 58 138; --primaria-950: 23 37 84; --primaria: 30 58 138;
+    /* Superfícies (Matriz): ardósia fria #F1F5F9, cartões brancos, bordas frias */
+    --fundo: 241 245 249; --borda: 222 228 237; --borda-suave: 234 239 245;
+    /* Sombras em camadas: leves, sem halo exagerado */
+    --sombra-1: 0 1px 2px rgba(15, 23, 42, .04), 0 1px 3px rgba(15, 23, 42, .05);
+    --sombra-2: 0 2px 4px -1px rgba(15, 23, 42, .05), 0 8px 18px -6px rgba(15, 23, 42, .12);
+    --sombra-3: 0 4px 8px -2px rgba(15, 23, 42, .06), 0 18px 36px -12px rgba(15, 23, 42, .22);
+}
+/* São Judas Tadeu: vinho #881337 e vermelho litúrgico #991B1B sobre fundo quente #F7F3F2 */
+body[data-tema="sjt"] {
+    --primaria-50: 253 242 244; --primaria-100: 252 228 232; --primaria-200: 249 202 211;
+    --primaria-300: 240 158 174; --primaria-400: 224 100 126; --primaria-500: 196 46 78;
+    --primaria-600: 172 27 54; --primaria-700: 153 27 27; --primaria-800: 140 20 50;
+    --primaria-900: 136 19 55; --primaria-950: 92 10 34; --primaria: 136 19 55;
+    --fundo: 247 243 242; --borda: 233 225 222; --borda-suave: 241 235 233;
+}
+body[data-tema] { background-color: rgb(var(--fundo)); }
+[x-cloak] { display: none !important; }
+
+/* Barra superior na cor da comunidade (vinho na SJT, azul-marinho na Matriz) */
+.topo-vidro {
+    background: rgb(var(--primaria-900) / .97);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    backdrop-filter: blur(14px) saturate(140%);
+    box-shadow: 0 1px 0 rgba(15, 23, 42, .18), 0 6px 18px -12px rgba(15, 23, 42, .45);
+}
+.topo-vidro .entrada { border-color: rgba(255, 255, 255, .35); }
+.barra-inferior-vidro {
+    background: rgba(255, 255, 255, .9);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+    backdrop-filter: blur(14px) saturate(160%);
+    box-shadow: 0 -1px 0 rgba(15, 23, 42, .06), 0 -8px 20px -14px rgba(15, 23, 42, .3);
+}
+/* Rolagem interna discreta (avisos e missas realizadas) */
+.rolagem-fina { scrollbar-width: thin; scrollbar-color: rgb(203 213 225) transparent; }
+.rolagem-fina::-webkit-scrollbar { width: 8px; }
+.rolagem-fina::-webkit-scrollbar-track { background: transparent; }
+.rolagem-fina::-webkit-scrollbar-thumb { background: rgb(203 213 225); border-radius: 999px; border: 2px solid #fff; }
+.rolagem-fina::-webkit-scrollbar-thumb:hover { background: rgb(148 163 184); }
+/* Missas já realizadas: linhas de altura fixa e no máximo 3 visíveis por vez;
+   a partir da 4ª, a lista rola. Altura: 3 linhas + 2 divisórias de 1px
+   + 1px da borda superior da lista (box-sizing: border-box). */
+.lista-realizadas > li > button { min-height: 3.75rem; }
+.lista-realizadas { max-height: calc(3 * 3.75rem + 3px); }
+
+/* Ícones interativos dos cartões: micro-movimento no hover, "pop" no clique */
+#tela-inicio .superficie :is(button, a) svg, .interativo svg {
+    transition: transform .22s cubic-bezier(.34, 1.56, .64, 1);
+}
+@media (hover: hover) {
+    #tela-inicio .superficie :is(button, a):hover svg, .interativo:hover svg { transform: scale(1.14) rotate(-5deg); }
+}
+.icone-pop svg { animation: icone-pop .34s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes icone-pop {
+    0% { transform: scale(1); }
+    35% { transform: scale(.8); }
+    70% { transform: scale(1.2); }
+    100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+    #tela-inicio .superficie :is(button, a) svg, .interativo svg, .icone-pop svg { transition: none; animation: none; transform: none !important; }
+}
+
+/* Avisos da coordenação: "novo" x "visto" */
+[data-visto] { transition: background-color .25s ease; }
+[data-visto="nao"] { background-color: rgb(var(--primaria-50) / .55); }
+[data-visto="sim"] .marca-novo { display: none; }
+[data-visto="sim"] .titulo-aviso { color: rgb(51 65 85); font-weight: 500; }
+.botao-visto {
+    background: #fff; color: rgb(100 116 139);
+    box-shadow: inset 0 0 0 1.5px rgb(203 213 225);
+    transition: background-color .2s ease, color .2s ease, box-shadow .2s ease;
+}
+.botao-visto:hover { color: rgb(5 150 105); box-shadow: inset 0 0 0 1.5px rgb(52 211 153); }
+[data-visto="sim"] .botao-visto { background: rgb(5 150 105); color: #fff; box-shadow: none; }
+[data-visto="sim"] .botao-visto:hover { background: rgb(4 120 87); color: #fff; }
+
+/* "Preencher": pílula fina, fundo tênue na cor da comunidade; preenche no hover */
+.botao-preencher {
+    background-color: rgb(var(--primaria-50));
+    color: rgb(var(--primaria-900));
+    box-shadow: inset 0 0 0 1px rgb(var(--primaria-700) / .28);
+    transition: background-color .18s ease, color .18s ease, transform .18s ease;
+}
+.group:hover .botao-preencher { background-color: rgb(var(--primaria)); color: #fff; }
+.group:active .botao-preencher { transform: scale(.95); }
+
+/* Carteira de missas no celular: sem barra visível e com a dica da mão */
+.sem-barra { scrollbar-width: none; }
+.sem-barra::-webkit-scrollbar { display: none; }
+/* Mão: gesto de arrastar para a esquerda (avançar); no fim da carteira,
+   o gesto inverte para a direita (voltar aos cartões anteriores) */
+.mao-deslize { display: inline-flex; }
+.mao-deslize svg { animation: mao-avancar 1.7s ease-in-out infinite; }
+.mao-deslize.mao-voltar svg { animation-name: mao-voltar; }
+@keyframes mao-avancar {
+    0% { transform: translateX(8px) rotate(4deg); opacity: 0; }
+    15% { opacity: 1; }
+    65% { transform: translateX(-8px) rotate(-8deg); opacity: 1; }
+    100% { transform: translateX(-8px) rotate(-8deg); opacity: 0; }
+}
+@keyframes mao-voltar {
+    0% { transform: translateX(-8px) rotate(-4deg); opacity: 0; }
+    15% { opacity: 1; }
+    65% { transform: translateX(8px) rotate(8deg); opacity: 1; }
+    100% { transform: translateX(8px) rotate(8deg); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .mao-deslize svg { animation: none; } }
+
+/* Histórico: zebrado uniforme e filtro por função */
+#lista-historico > li { background-color: #fff; }
+#lista-historico > li.zebra-escura { background-color: rgb(var(--fundo)); }
+.chip-filtro { cursor: pointer; }
+.chip-filtro:hover { filter: brightness(.97); }
+.chip-filtro[aria-pressed="true"] { outline: 2px solid rgb(var(--primaria)); outline-offset: 2px; }
+.filtros-funcao[data-ativo="sim"] .chip-filtro[aria-pressed="false"] { opacity: .5; }
+
+/* Ícone "aguardando": giro lento e contínuo (pausa durante o "pop" do clique) */
+.icone-aguardando:not(.icone-pop) svg { animation: girar-lento 2.6s linear infinite; }
+@keyframes girar-lento { to { transform: rotate(360deg); } }
+
+/* Linha do tempo dos pedidos de troca: concluída, atual, recusada, futura */
+.marcador-etapa { display: inline-flex; height: 20px; width: 20px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 9999px; border: 1.5px solid rgb(203 213 225); background: #fff; color: #fff; }
+.trilho-etapa { height: 2px; flex: 1 1 auto; margin: 0 6px; border-radius: 2px; background: rgb(226 232 240); }
+.texto-etapa { color: rgb(100 116 139); }
+.etapa-troca[data-estado="feito"] .marcador-etapa { background: rgb(5 150 105); border-color: rgb(5 150 105); }
+.etapa-troca[data-estado="feito"] .trilho-etapa { background: rgb(5 150 105 / .5); }
+.etapa-troca[data-estado="feito"] .texto-etapa { color: rgb(4 120 87); }
+.etapa-troca[data-estado="atual"] .marcador-etapa { background: rgb(255 251 235); border-color: rgb(217 119 6); color: rgb(180 83 9); }
+.etapa-troca[data-estado="atual"] .marcador-etapa svg { animation: girar-lento 2.6s linear infinite; }
+.etapa-troca[data-estado="atual"] .texto-etapa { color: rgb(180 83 9); }
+.etapa-troca[data-estado="recusado"] .marcador-etapa { background: rgb(225 29 72); border-color: rgb(225 29 72); }
+.etapa-troca[data-estado="recusado"] .texto-etapa { color: rgb(190 18 60); }
+.etapa-troca:is([data-estado="cancelado"], [data-estado="ignorado"]) .marcador-etapa { background: rgb(241 245 249); color: rgb(100 116 139); }
+.etapa-troca[data-estado="futuro"] .marcador-etapa { border-style: dashed; }
+@media (prefers-reduced-motion: reduce) { .icone-aguardando svg, .etapa-troca .marcador-etapa svg { animation: none !important; } }
+
+/* ---- Mini impressora térmica (painel "Trocas e substituições") ----
+   Só o cabeçote é "equipamento": painel frontal fosco (título, visor com
+   LED e botão físico de reimprimir) e, embaixo, a boca com a fenda funda e
+   a lâmina de corte. As folhas saem livres por baixo do cabeçote, sem
+   moldura lateral: cada comprovante é um pedaço de papel térmico com
+   picote em triângulos, e a sombra (drop-shadow) acompanha os dentes.
+   A fenda é sempre um pouco mais larga que o papel. */
+.impressora, .destaque-folha {
+    --tempo-impressao: 2.5s;
+    --papel: 255 255 255;         /* folhas brancas */
+    --textura-papel: none;
+    --dente: 10px;
+    --zz-baixo: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / var(--dente) 51% repeat-x;
+    --zz-cima: conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / var(--dente) 51% repeat-x;
+    --liso-baixo: linear-gradient(#000 0 0) bottom / 100% 51% no-repeat;
+    --liso-cima: linear-gradient(#000 0 0) top / 100% 51% no-repeat;
+}
+.impressora {
+    --recuo-papel: 6px;           /* folga do papel até a borda do cabeçote */
+    --recuo-fenda: 3px;           /* a fenda sobra um pouco para cada lado */
+}
+@media (min-width: 640px) { .impressora { --recuo-papel: 12px; --recuo-fenda: 7px; } }
+
+/* Cabeçote: peça única com cantos arredondados, borda estruturada e sombra
+   curta de objeto apoiado */
+.impressora-corpo {
+    position: relative; z-index: 2; border-radius: 11px;
+    border: 1px solid rgb(15 23 42 / .13);
+    box-shadow: 0 1px 2px rgb(15 23 42 / .06), 0 6px 12px -8px rgb(15 23 42 / .3);
+}
+/* Painel frontal: plástico fosco cinza neutro; a luz vem de cima (reflexo
+   suave) e o painel escurece levemente até a junta. */
+.impressora-painel {
+    border-radius: 10px 10px 0 0;
+    background:
+        radial-gradient(120% 90% at 50% -30%, rgb(255 255 255 / .85), transparent 60%),
+        linear-gradient(180deg, #f8f9fa, #eceef1);
+    box-shadow: inset 0 1px 0 #fff;
+}
+/* Visor de status rebaixado no painel */
+.visor-impressora {
+    display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; height: 22px;
+    padding: 0 7px 0 6px; border-radius: 5px;
+    background: rgb(255 255 255 / .55);
+    border: 1px solid rgb(15 23 42 / .09);
+    box-shadow: inset 0 1px 2px rgb(15 23 42 / .08), 0 1px 0 rgb(255 255 255 / .9);
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 9.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase;
+    color: rgb(71 85 105);
+}
+.visor-impressora .status-imprimindo { display: none; }
+.imprimindo .visor-impressora .status-pronta { display: none; }
+.imprimindo .visor-impressora .status-imprimindo { display: inline; }
+/* no celular estreito o visor mostra só o LED (o texto não cabe ao lado do título) */
+@media (max-width: 399px) { .visor-impressora { padding: 0 7px; } .visor-impressora .texto-visor { display: none; } }
+.led-impressora {
+    height: 7px; width: 7px; flex-shrink: 0; border-radius: 9999px;
+    background: rgb(16 185 129);
+    box-shadow: 0 0 0 2px rgb(16 185 129 / .14), inset 0 -1px 1px rgb(0 0 0 / .2);
+}
+/* Botão físico de reimprimir: tecla pequena em relevo que afunda no clique */
+.botao-reimprimir {
+    position: relative; display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center;
+    height: 26px; width: 26px; border-radius: 7px;
+    color: rgb(51 65 85);
+    background: linear-gradient(180deg, #ffffff, #e4e7eb);
+    border: 1px solid rgb(15 23 42 / .17);
+    box-shadow: inset 0 1px 0 #fff, 0 1px 0 rgb(15 23 42 / .12), 0 2px 1px rgb(15 23 42 / .06);
+    transition: transform .08s ease, box-shadow .08s ease, color .15s ease, background .08s ease;
+}
+.botao-reimprimir::before { content: ""; position: absolute; inset: -9px; } /* alvo de toque de 44px */
+.botao-reimprimir:hover { color: rgb(var(--primaria-800)); }
+.botao-reimprimir:active {
+    transform: translateY(1px);
+    background: linear-gradient(180deg, #e4e7eb, #f3f4f6);
+    box-shadow: inset 0 1px 3px rgb(15 23 42 / .22), 0 0 0 rgb(15 23 42 / 0);
+}
+.botao-reimprimir:focus-visible { outline: 2px solid rgb(var(--primaria) / .55); outline-offset: 2px; }
+.imprimindo .botao-reimprimir svg { animation: girar-reimprimir var(--tempo-impressao) cubic-bezier(.45, 0, .3, 1); }
+@keyframes girar-reimprimir { to { transform: rotate(-360deg); } }
+
+/* Boca: parte de baixo do cabeçote, separada da tampa por um sulco fino.
+   Clareia no alto e escurece embaixo, como superfície curva iluminada de cima. */
+.boca-impressora {
+    position: relative; height: 14px; border-radius: 0 0 10px 10px;
+    background:
+        linear-gradient(180deg, #eceef1 0%, #e1e4e8 45%, #d0d4d9 100%);
+    border-top: 1px solid rgb(15 23 42 / .13);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .85), inset 0 -1px 0 rgb(15 23 42 / .07);
+}
+/* Fenda: rebaixo escuro de cantos arredondados; a sombra interna forte no
+   alto e o lábio claro embaixo dão a profundidade da ranhura. */
+.fenda-impressora {
+    position: absolute; left: var(--recuo-fenda); right: var(--recuo-fenda); top: 4px; height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(180deg, #030405 0%, #15181c 55%, #262a30 100%);
+    box-shadow:
+        inset 0 2px 3px rgb(0 0 0 / .85),
+        inset 0 -1px 1px rgb(255 255 255 / .12),
+        0 -1px 0 rgb(15 23 42 / .18),
+        0 1px 0 rgb(255 255 255 / .9);
+}
+/* a borda do papel ainda dentro da fenda, saindo pelo lábio de baixo */
+.fenda-impressora::after {
+    content: ""; position: absolute; bottom: 0; height: 2px;
+    left: calc(var(--recuo-papel) - var(--recuo-fenda)); right: calc(var(--recuo-papel) - var(--recuo-fenda));
+    background: linear-gradient(180deg, rgb(var(--papel) / .35), rgb(var(--papel) / .9));
+    border-radius: 1px 1px 0 0;
+}
+/* Lâmina de corte serrilhada na saída, logo abaixo da fenda, sobre o papel */
+.lamina-corte {
+    position: absolute; bottom: -4px; height: 4px; z-index: 3;
+    left: var(--recuo-papel); right: var(--recuo-papel);
+    background: conic-gradient(from 135deg at top, #0000, #7f8691 1deg 89deg, #0000 90deg) top / 7px 100% repeat-x;
+    filter: drop-shadow(0 1px 0 rgb(15 23 42 / .18));
+}
+
+/* Saída: sem bandeja nem paredes; o papel pende livre sob o cabeçote */
+.saida-impressora { position: relative; z-index: 1; padding: 0 var(--recuo-papel); margin-top: -1px; }
+/* sombra que o cabeçote projeta sobre o topo do papel */
+.saida-impressora::before {
+    content: ""; position: absolute; left: var(--recuo-papel); right: var(--recuo-papel); top: 0; height: 12px; z-index: 2;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgb(15 23 42 / .15), rgb(15 23 42 / .04) 50%, transparent);
+}
+/* O contêiner é transparente; o papel é cada folha. A sombra acompanha o picote. */
+.papel-impressora {
+    position: relative;
+    filter: drop-shadow(0 1px 1px rgb(15 23 42 / .14)) drop-shadow(0 4px 8px rgb(15 23 42 / .06));
+}
+
+/* Folhas: todo comprovante termina picotado em triângulos; entre dois
+   comprovantes, a borda de cima do seguinte também é picotada (o vão
+   mostra o fundo da página). Máscaras CSS, sem imagens. */
+.lista-recibos { background: transparent; padding-bottom: 6px; }
+.lista-recibos > li, .topo-secao, .folha-destaque {
+    background-color: rgb(var(--papel, 255 255 255));
+    background-image: var(--textura-papel, none);
+}
+.lista-recibos > li + li { margin-top: 6px; }
+.lista-recibos > li { -webkit-mask: var(--zz-baixo), var(--liso-cima); mask: var(--zz-baixo), var(--liso-cima); }
+.lista-recibos > li + li { -webkit-mask: var(--zz-baixo), var(--zz-cima); mask: var(--zz-baixo), var(--zz-cima); }
+/* Toda folha do painel é clicável: abre o comprovante em destaque */
+#painel-trocas .lista-recibos > li { cursor: pointer; transition: background-color .15s ease; }
+#painel-trocas .lista-recibos > li:hover { background-color: #fafbfc; }
+#painel-trocas .lista-recibos > li:focus-visible { outline: 2px solid rgb(var(--primaria) / .5); outline-offset: -7px; }
+/* a partir da 2ª seção, o cabeçalho começa numa folha nova (topo picotado) */
+.papel-impressora [data-grupo-trocas] + [data-grupo-trocas] .topo-secao {
+    -webkit-mask: var(--zz-cima), var(--liso-baixo); mask: var(--zz-cima), var(--liso-baixo);
+    padding-top: 18px;
+}
+/* No celular a folha ocupa quase toda a largura (datas e horários inteiros) */
+@media (max-width: 639px) {
+    :is(.papel-impressora, .folha-destaque) .item-troca { padding-left: 12px; padding-right: 12px; }
+    /* Linha da missa mais compacta no celular para não cortar o horário */
+    :is(.papel-impressora, .folha-destaque) .missa-troca { gap: 6px; padding-left: 4px; padding-right: 2px; }
+    :is(.papel-impressora, .folha-destaque) .missa-troca .chip-funcao { padding-left: 6px; padding-right: 6px; }
+}
+@media (max-width: 379px) {
+    :is(.papel-impressora, .folha-destaque) .missa-troca { font-size: 12px; }
+}
+
+/* Faixas de seção impressas:
+   - RECEBIDOS e ENVIADOS: impressão térmica invertida (bloco cheio na cor
+     escura da comunidade, texto claro); RECEBIDOS com seta de entrada e
+     ENVIADOS com seta de saída;
+   - AVISOS: faixa tracejada em âmbar. */
+.topo-secao { padding: 12px 10px 8px; }
+@media (min-width: 640px) { .topo-secao { padding: 14px 14px 9px; } }
+.faixa-secao {
+    display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 0 12px 0 10px;
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+.faixa-secao .icone-faixa {
+    display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center;
+    height: 24px; width: 24px; border-radius: 4px;
+}
+.faixa-secao .rotulo-faixa { font-size: 13px; font-weight: 800; letter-spacing: .24em; text-transform: uppercase; line-height: 1; }
+.faixa-secao .guia-faixa { flex: 1; min-width: 12px; align-self: center; border-bottom: 1px dotted currentColor; opacity: .5; }
+.faixa-secao .total-faixa { font-size: 13px; font-weight: 800; letter-spacing: .08em; font-variant-numeric: tabular-nums; line-height: 1; }
+@media (max-width: 379px) { .faixa-secao .rotulo-faixa { letter-spacing: .18em; } }
+
+/* RECEBIDOS e ENVIADOS na mesma faixa cheia (impressão invertida); a
+   diferença entre os dois fica nas setas de entrada e de saída */
+.faixa-recebidos, .faixa-enviados {
+    color: #fff;
+    background-color: rgb(var(--primaria-900));
+    /* linhas finas de cabeçote térmico na área impressa */
+    background-image: repeating-linear-gradient(180deg, rgb(255 255 255 / .045) 0 1px, transparent 1px 3px);
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / .12);
+}
+:is(.faixa-recebidos, .faixa-enviados) .icone-faixa { background: rgb(255 255 255 / .14); color: #fff; }
+
+.faixa-avisos {
+    color: rgb(146 64 14);
+    border: 1.5px dashed rgb(180 83 9 / .7);
+    padding-left: 8px;
+}
+.faixa-avisos .icone-faixa { color: rgb(180 83 9); }
+
+/* Impressão (ao entrar no Início e no botão Reimprimir): o rolo empurra o
+   papel para fora da fenda em avanços curtos e cadenciados (motor de
+   passo), desacelerando no fim. A parte ainda "dentro" da impressora fica
+   recortada. A rolagem das listas continua ativa (só transform/clip-path). */
+.imprimindo .papel-impressora {
+    animation: imprimir-folha var(--tempo-impressao) cubic-bezier(.45, 0, .3, 1) both;
+}
+@keyframes imprimir-folha {
+    0%   { transform: translateY(-100%);  clip-path: inset(100% 0 0 0); }
+    9%   { transform: translateY(-95%);   clip-path: inset(95% 0 0 0); }
+    18%  { transform: translateY(-87%);   clip-path: inset(87% 0 0 0); }
+    27%  { transform: translateY(-77%);   clip-path: inset(77% 0 0 0); }
+    36%  { transform: translateY(-65.5%); clip-path: inset(65.5% 0 0 0); }
+    45%  { transform: translateY(-53.5%); clip-path: inset(53.5% 0 0 0); }
+    55%  { transform: translateY(-41.5%); clip-path: inset(41.5% 0 0 0); }
+    64%  { transform: translateY(-30%);   clip-path: inset(30% 0 0 0); }
+    73%  { transform: translateY(-20%);   clip-path: inset(20% 0 0 0); }
+    82%  { transform: translateY(-11.5%); clip-path: inset(11.5% 0 0 0); }
+    91%  { transform: translateY(-5%);    clip-path: inset(5% 0 0 0); }
+    100% { transform: translateY(0);      clip-path: inset(0 0 0 0); }
+}
+/* LED: pisca discretamente durante toda a impressão (8 × 0,3125 s = 2,5 s)
+   e volta a ficar aceso e estático ao terminar */
+.imprimindo .led-impressora {
+    animation: led-imprimindo calc(var(--tempo-impressao) / 8) ease-in-out 8 alternate;
+}
+@keyframes led-imprimindo {
+    from { opacity: 1; }
+    to { opacity: .3; box-shadow: 0 0 0 2px rgb(16 185 129 / 0), inset 0 -1px 1px rgb(0 0 0 / .2); }
+}
+
+/* ---- Comprovante em destaque (ícone de troca do cartão da missa) ----
+   A folha vinculada é erguida da lista e trazida ao primeiro plano, sobre
+   um fundo escurecido e levemente desfocado. Mantém o visual do papel
+   térmico: picote em cima e embaixo, faixa Recebido/Enviado e sombra
+   projetada de objeto próximo. A original fica esmaecida na lista. */
+.folha-erguida { opacity: .3; transition: opacity .2s ease; }
+.destaque-folha {
+    position: fixed; inset: 0; z-index: 60;
+    display: flex; align-items: center; justify-content: center;
+    padding: 16px;
+}
+.destaque-fundo {
+    position: absolute; inset: 0;
+    background: rgb(15 23 42 / .46);
+    -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+    opacity: 0; transition: opacity .28s ease;
+}
+.destaque-folha.aberto .destaque-fundo { opacity: 1; }
+.destaque-palco {
+    position: relative; display: flex; flex-direction: column; gap: 10px;
+    width: min(440px, 100%); max-height: 100%;
+}
+/* Barra acima da folha: baixar comprovante e fechar */
+.destaque-barra {
+    display: flex; justify-content: flex-end; gap: 8px;
+    opacity: 0; transition: opacity .25s ease .1s;
+}
+.destaque-folha.aberto .destaque-barra { opacity: 1; }
+.destaque-fechar, .destaque-baixar {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    height: 38px; border-radius: 9999px;
+    color: rgb(30 41 59); background: rgb(255 255 255 / .96);
+    box-shadow: 0 1px 2px rgb(15 23 42 / .2), 0 4px 10px rgb(15 23 42 / .18);
+    transition: background .15s ease, transform .08s ease;
+}
+.destaque-fechar, .destaque-baixar { width: 38px; flex: none; }
+.destaque-baixar:disabled { opacity: .7; cursor: progress; }
+:is(.destaque-fechar, .destaque-baixar):hover { background: #fff; }
+:is(.destaque-fechar, .destaque-baixar):active { transform: translateY(1px); }
+:is(.destaque-fechar, .destaque-baixar):focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.destaque-sombra {
+    display: flex; min-height: 0; transform-origin: top left;
+    filter: drop-shadow(0 26px 30px rgb(15 23 42 / .34)) drop-shadow(0 4px 6px rgb(15 23 42 / .2));
+}
+.folha-destaque {
+    width: 100%; max-height: calc(100dvh - 96px);
+    overflow-y: auto; overscroll-behavior: contain;
+    padding: 6px 0 8px;
+    -webkit-mask: var(--zz-cima), var(--zz-baixo); mask: var(--zz-cima), var(--zz-baixo);
+}
+.folha-destaque .topo-secao { padding-top: 10px; }
+
+.link-topo { position: relative; }
+.link-topo::after {
+    content: ""; position: absolute; left: 14px; right: 14px; bottom: -13px; height: 2px; border-radius: 2px;
+    background: #fff; transform: scaleX(0); transition: transform .25s cubic-bezier(.2, .8, .2, 1);
+}
+.link-topo[aria-current="page"]::after { transform: scaleX(1); }
+
+/* Cartões interativos: elevação leve ao passar o mouse */
+.cartao-elevar { transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s ease, border-color .22s ease; }
+@media (hover: hover) {
+    .cartao-elevar:hover { transform: translateY(-2px); box-shadow: var(--sombra-2); border-color: rgb(203 213 225); }
+}
+
+/* Entrada suave do conteúdo ao trocar de tela */
+@keyframes surgir { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.animar-entrada > * { animation: surgir .38s cubic-bezier(.2, .8, .2, 1) both; }
+.animar-entrada > *:nth-child(2) { animation-delay: .04s; }
+.animar-entrada > *:nth-child(3) { animation-delay: .08s; }
+
+/* Gaveta do perfil (lateral) */
+.gaveta-fundo { transition: opacity .25s ease; }
+.gaveta-painel { transition: transform .32s cubic-bezier(.2, .8, .2, 1); box-shadow: -18px 0 40px -18px rgba(15, 23, 42, .35); }
+.gaveta:not(.aberta) .gaveta-fundo { opacity: 0; }
+.gaveta:not(.aberta) .gaveta-painel { transform: translateX(104%); }
+
+@media (prefers-reduced-motion: reduce) {
+    .animar-entrada > *, .cartao-elevar, .gaveta-painel, .gaveta-fundo, .link-topo::after { animation: none !important; transition: none !important; }
+}
+
+.rolagem-x { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.rolagem-x::-webkit-scrollbar { display: none; }
+.seguro-inferior { padding-bottom: env(safe-area-inset-bottom); }
+
+/* Tela de entrada: brasão da paróquia ao fundo; foto da igreja ao destacar uma comunidade */
+.login-fundo {
+    background:
+        radial-gradient(ellipse 80% 60% at 50% 32%, rgba(59, 130, 246, .22), transparent 70%),
+        linear-gradient(180deg, #1E3A8A 0%, #172554 55%, #0B1533 100%);
+}
+/* Fotos em alta resolução (2720 x 1530): cobrem a tela sem esticar nem desfocar. */
+.login-foto {
+    position: absolute; inset: 0;
+    background-size: cover; background-repeat: no-repeat;
+    opacity: 0; transform: scale(1.03);
+    transition: opacity .6s ease, transform 1.4s cubic-bezier(.2, .8, .2, 1);
+}
+.login-veu {
+    position: absolute; inset: 0; opacity: 0;
+    background: linear-gradient(180deg, rgba(11, 21, 51, .30) 0%, rgba(11, 21, 51, .15) 35%, rgba(11, 21, 51, .80) 78%, rgba(11, 21, 51, .92) 100%);
+    transition: opacity .6s ease;
+}
+.login-logo { transition: opacity .5s ease, transform .6s cubic-bezier(.2, .8, .2, 1); filter: drop-shadow(0 10px 28px rgba(0, 0, 0, .35)); }
+.login-titulo { text-shadow: 0 2px 12px rgba(0, 0, 0, .35); }
+.login-tela[data-previa="sjt"] .login-foto[data-igreja="sjt"],
+.login-tela[data-previa="matriz"] .login-foto[data-igreja="matriz"] { opacity: 1; transform: scale(1); }
+.login-tela:not([data-previa=""]) .login-veu { opacity: 1; }
+.login-tela:not([data-previa=""]) .login-logo { opacity: 0; transform: scale(.92); }
+.opcao-comunidade[data-ativo="1"] { border-color: rgba(30, 58, 138, .55); background: #EFF6FF; box-shadow: 0 0 0 1px rgba(30, 58, 138, .35); }
+.opcao-comunidade[data-ativo="1"] .seta-comunidade { background: #1E3A8A; color: #fff; }
+.opcao-comunidade .entrar-comunidade { display: none; }
+.opcao-comunidade[data-ativo="1"] .entrar-comunidade { display: inline; }
+@media (prefers-reduced-motion: reduce) {
+    .login-foto, .login-veu, .login-logo { transition: none; transform: none; }
+}
+
+/* Identidade da entrada por comunidade. Padrão (Matriz): azul-marinho #1E3A8A.
+   São Judas Tadeu: vinho litúrgico #7F1D1D / #991B1B sobre branco. */
+/* Cartão de entrada em "água": vidro translúcido levemente escurecido,
+   com reflexo suave na diagonal e brilho na borda. Sem desfoque: a foto
+   da igreja aparece nítida por trás. Os textos sobre o vidro são claros;
+   campos e botões continuam brancos, com texto escuro. */
+.login-cartao {
+    background:
+        linear-gradient(135deg, rgba(255, 255, 255, .22) 0%, rgba(255, 255, 255, .04) 40%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, .12) 100%),
+        rgba(11, 21, 51, .38);
+    border: 1px solid rgba(255, 255, 255, .38);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -1px 0 rgba(255, 255, 255, .12), 0 18px 40px -14px rgba(2, 6, 23, .55);
+}
+body[data-tema-login="sjt"] .login-cartao {
+    background:
+        linear-gradient(135deg, rgba(255, 255, 255, .22) 0%, rgba(255, 255, 255, .04) 40%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, .12) 100%),
+        rgba(60, 9, 9, .38);
+}
+.login-cartao .login-nome { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .45); }
+.login-cartao .login-local,
+.login-cartao .login-aviso { color: rgba(255, 255, 255, .92); text-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
+.login-cartao .login-divisoria { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
+.login-cartao .login-linha { background-color: rgba(255, 255, 255, .45); }
+.login-cartao .login-voltar { color: #fff; }
+.login-cartao .login-voltar:hover { background-color: rgba(255, 255, 255, .18); }
+.login-cartao .entrada,
+.login-cartao .btn-secundario { background-color: rgba(255, 255, 255, .92); border-color: rgba(255, 255, 255, .8); }
+.login-cartao .btn-secundario:hover { background-color: #fff; }
+.login-cartao .entrada:focus { background-color: #fff; border-color: #1E3A8A; }
+.login-cartao .entrada::placeholder { color: #64748B; }
+.login-cartao .opcao-comunidade:not([data-ativo="1"]) { background-color: rgba(255, 255, 255, .9); border-color: rgba(255, 255, 255, .8); }
+.login-cartao .opcao-comunidade:not([data-ativo="1"]):hover { background-color: #fff; }
+.login-cartao .opcao-comunidade .text-slate-500:not(.seta-comunidade) { color: #475569; }
+body[data-tema-login="sjt"] .login-brasao { box-shadow: 0 0 0 1px rgba(255, 255, 255, .4); }
+body[data-tema-login="sjt"] .login-veu {
+    background: linear-gradient(180deg, rgba(69, 10, 10, .30) 0%, rgba(69, 10, 10, .12) 35%, rgba(60, 9, 9, .80) 78%, rgba(45, 7, 7, .93) 100%);
+}
+body[data-tema-login="sjt"] .btn-primario { background-color: #991B1B; }
+body[data-tema-login="sjt"] .btn-primario:hover,
+body[data-tema-login="sjt"] .btn-primario:active { background-color: #7F1D1D; }
+body[data-tema-login="sjt"] .btn:focus-visible { --tw-ring-color: rgba(153, 27, 27, .40); }
+body[data-tema-login="sjt"] .entrada:focus { border-color: #991B1B; --tw-ring-color: rgba(153, 27, 27, .16); }
+body[data-tema-login="sjt"] .opcao-comunidade[data-ativo="1"] { border-color: rgba(127, 29, 29, .50); background: #FEF2F2; box-shadow: 0 0 0 1px rgba(127, 29, 29, .30); }
+body[data-tema-login="sjt"] .opcao-comunidade[data-ativo="1"] .seta-comunidade { background: #7F1D1D; color: #fff; }
+body[data-tema-login="sjt"] #login-tela a,
+body[data-tema-login="sjt"] #login-tela .text-primaria,
+body[data-tema-login="sjt"] #modal-ativo .text-primaria { color: #991B1B; }
+body[data-tema-login="sjt"] #modal-ativo .bg-primaria-50 { background-color: #FEF2F2; }
+body[data-tema-login="sjt"] #modal-ativo .text-primaria-800 { color: #7F1D1D; }
+body[data-tema-login="sjt"] #modal-ativo .ring-primaria-700\/10 { --tw-ring-color: rgba(127, 29, 29, .12); }
+body[data-tema-login="sjt"] #login-tela .bg-primaria { background-color: #7F1D1D; }
+body[data-tema-login="sjt"] #login-tela .opcao-comunidade:focus-visible,
+body[data-tema-login="sjt"] #modal-ativo button:focus-visible { --tw-ring-color: rgba(153, 27, 27, .40); }
+
+/* Entrada suave de modais e avisos */
+.modal-fundo { transition: opacity .18s ease; }
+.modal-painel { transition: transform .22s cubic-bezier(.2, .8, .2, 1), opacity .18s ease; }
+.modal-fundo:not(.aberto) { opacity: 0; }
+.modal-fundo:not(.aberto) .modal-painel { transform: translateY(16px); opacity: 0; }
+.aviso-rapido { transition: transform .2s ease, opacity .2s ease; }
+.aviso-rapido.oculto { opacity: 0; transform: translate(-50%, 8px); pointer-events: none; }
+
+/* Folha de impressão (A4 paisagem) */
+@page { size: A4 landscape; margin: 9mm; }
+@media print {
+    body { background: #fff !important; }
+    body * { visibility: hidden !important; }
+    #folha-impressao, #folha-impressao * { visibility: visible !important; }
+    #folha-impressao {
+        position: absolute; inset: 0 auto auto 0; width: 100%;
+        border: 0 !important; box-shadow: none !important; padding: 0 !important; margin: 0 !important;
+        font-size: 9px;
+    }
+    #folha-impressao .colunas-impressao { column-count: 2 !important; }
+    #folha-impressao .quebra-evitar { break-inside: avoid; }
+    .nao-imprimir { display: none !important; }
+}
+
+
+/* ============================================================================
+   2) Reset do Tailwind (preflight), igual ao que o Play CDN gerava
+   ============================================================================ */
+/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */
+
+*,::after,::before {
+    box-sizing: border-box;
+    border-width: 0;
+    border-style: solid;
+    border-color: #e5e7eb;
+}
+
+::after,::before {
+    --tw-content: '';
+}
+
+:host,html {
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+    -moz-tab-size: 4;
+    tab-size: 4;
+    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif;
+    font-feature-settings: normal;
+    font-variation-settings: normal;
+    -webkit-tap-highlight-color: transparent;
+}
+
+body {
+    margin: 0;
+    line-height: inherit;
+}
+
+hr {
+    height: 0;
+    color: inherit;
+    border-top-width: 1px;
+}
+
+abbr:where([title]) {
+    -webkit-text-decoration: underline dotted;
+    text-decoration: underline dotted;
+}
+
+h1,h2,h3,h4,h5,h6 {
+    font-size: inherit;
+    font-weight: inherit;
+}
+
+a {
+    color: inherit;
+    text-decoration: inherit;
+}
+
+b,strong {
+    font-weight: bolder;
+}
+
+code,kbd,pre,samp {
+    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-feature-settings: normal;
+    font-variation-settings: normal;
+    font-size: 1em;
+}
+
+small {
+    font-size: 80%;
+}
+
+sub,sup {
+    font-size: 75%;
+    line-height: 0;
+    position: relative;
+    vertical-align: baseline;
+}
+
+sub {
+    bottom: -.25em;
+}
+
+sup {
+    top: -.5em;
+}
+
+table {
+    text-indent: 0;
+    border-color: inherit;
+    border-collapse: collapse;
+}
+
+button,input,optgroup,select,textarea {
+    font-family: inherit;
+    font-feature-settings: inherit;
+    font-variation-settings: inherit;
+    font-size: 100%;
+    font-weight: inherit;
+    line-height: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    margin: 0;
+    padding: 0;
+}
+
+button,select {
+    text-transform: none;
+}
+
+button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]) {
+    -webkit-appearance: button;
+    background-color: transparent;
+    background-image: none;
+}
+
+:-moz-focusring {
+    outline: auto;
+}
+
+:-moz-ui-invalid {
+    box-shadow: none;
+}
+
+progress {
+    vertical-align: baseline;
+}
+
+::-webkit-inner-spin-button,::-webkit-outer-spin-button {
+    height: auto;
+}
+
+[type=search] {
+    -webkit-appearance: textfield;
+    outline-offset: -2px;
+}
+
+::-webkit-search-decoration {
+    -webkit-appearance: none;
+}
+
+::-webkit-file-upload-button {
+    -webkit-appearance: button;
+    font: inherit;
+}
+
+summary {
+    display: list-item;
+}
+
+blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre {
+    margin: 0;
+}
+
+fieldset {
+    margin: 0;
+    padding: 0;
+}
+
+legend {
+    padding: 0;
+}
+
+menu,ol,ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+dialog {
+    padding: 0;
+}
+
+textarea {
+    resize: vertical;
+}
+
+input::placeholder,textarea::placeholder {
+    opacity: 1;
+    color: #9ca3af;
+}
+
+[role=button],button {
+    cursor: pointer;
+}
+
+:disabled {
+    cursor: default;
+}
+
+audio,canvas,embed,iframe,img,object,svg,video {
+    display: block;
+    vertical-align: middle;
+}
+
+img,video {
+    max-width: 100%;
+    height: auto;
+}
+
+[hidden]:where(:not([hidden=until-found])) {
+    display: none;
+}
+
+
+/* ============================================================================
+   3) Componentes reutilizáveis (classes curtas montadas com utilitários do Tailwind)
+      Base (html, body, ícones) e componentes, convertidos de @apply.
+   ============================================================================ */
+html {
+    -webkit-text-size-adjust: 100%;
+}
+
+/* body: @apply bg-slate-50 font-sans text-slate-800 antialiased; */
+body {
+    --tw-bg-opacity: 1;
+    background-color: rgb(248 250 252 / var(--tw-bg-opacity, 1));
+    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif;
+    --tw-text-opacity: 1;
+    color: rgb(30 41 59 / var(--tw-text-opacity, 1));
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+/* [data-lucide]: @apply inline-block shrink-0; */
+[data-lucide] {
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+/* .btn: @apply inline-flex min-h-[44px] select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-semibold transition duration-150 active:scale-[.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primaria/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50; */
+.btn {
+    display: inline-flex;
+    min-height: 44px;
+    -webkit-user-select: none;
+    user-select: none;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    white-space: nowrap;
+    border-radius: 0.5rem;
+    padding-left: 1rem;
+    padding-right: 1rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 600;
+    transition-property: color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;
+    transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;
+    transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    transition-duration: 150ms;
+}
+
+.btn:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    --tw-ring-offset-shadow: var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);
+    --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000);
+    --tw-ring-color: rgb(var(--primaria) / 0.4);
+    --tw-ring-offset-width: 2px;
+}
+
+.btn:active {
+    --tw-scale-x: .97;
+    --tw-scale-y: .97;
+    transform: translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y));
+}
+
+.btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+/* .btn-primario: @apply bg-primaria text-white shadow-sm hover:bg-primaria-950 active:bg-primaria-950; */
+.btn-primario {
+    --tw-bg-opacity: 1;
+    background-color: rgb(var(--primaria) / var(--tw-bg-opacity, 1));
+    --tw-text-opacity: 1;
+    color: rgb(255 255 255 / var(--tw-text-opacity, 1));
+    --tw-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    --tw-shadow-colored: 0 1px 2px 0 var(--tw-shadow-color);
+    box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
+}
+
+.btn-primario:hover {
+    --tw-bg-opacity: 1;
+    background-color: rgb(var(--primaria-950) / var(--tw-bg-opacity, 1));
+}
+
+.btn-primario:active {
+    --tw-bg-opacity: 1;
+    background-color: rgb(var(--primaria-950) / var(--tw-bg-opacity, 1));
+}
+
+/* .btn-secundario: @apply border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50; */
+.btn-secundario {
+    border-width: 1px;
+    --tw-border-opacity: 1;
+    border-color: rgb(226 232 240 / var(--tw-border-opacity, 1));
+    --tw-bg-opacity: 1;
+    background-color: rgb(255 255 255 / var(--tw-bg-opacity, 1));
+    --tw-text-opacity: 1;
+    color: rgb(51 65 85 / var(--tw-text-opacity, 1));
+    --tw-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    --tw-shadow-colored: 0 1px 2px 0 var(--tw-shadow-color);
+    box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
+}
+
+.btn-secundario:hover {
+    --tw-border-opacity: 1;
+    border-color: rgb(203 213 225 / var(--tw-border-opacity, 1));
+    --tw-bg-opacity: 1;
+    background-color: rgb(248 250 252 / var(--tw-bg-opacity, 1));
+}
+
+/* .btn-suave: @apply bg-primaria-50 text-primaria-900 hover:bg-primaria-100; */
+.btn-suave {
+    --tw-bg-opacity: 1;
+    background-color: rgb(var(--primaria-50) / var(--tw-bg-opacity, 1));
+    --tw-text-opacity: 1;
+    color: rgb(var(--primaria-900) / var(--tw-text-opacity, 1));
+}
+
+.btn-suave:hover {
+    --tw-bg-opacity: 1;
+    background-color: rgb(var(--primaria-100) / var(--tw-bg-opacity, 1));
+}
+
+/* .btn-perigo: @apply border border-rose-200 bg-white text-rose-700 shadow-sm hover:bg-rose-50; */
+.btn-perigo {
+    border-width: 1px;
+    --tw-border-opacity: 1;
+    border-color: rgb(254 205 211 / var(--tw-border-opacity, 1));
+    --tw-bg-opacity: 1;
+    background-color: rgb(255 255 255 / var(--tw-bg-opacity, 1));
+    --tw-text-opacity: 1;
+    color: rgb(190 18 60 / var(--tw-text-opacity, 1));
+    --tw-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    --tw-shadow-colored: 0 1px 2px 0 var(--tw-shadow-color);
+    box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
+}
+
+.btn-perigo:hover {
+    --tw-bg-opacity: 1;
+    background-color: rgb(255 241 242 / var(--tw-bg-opacity, 1));
+}
+
+/* .btn-perigo-cheio: @apply bg-rose-600 text-white shadow-sm hover:bg-rose-700; */
+.btn-perigo-cheio {
+    --tw-bg-opacity: 1;
+    background-color: rgb(225 29 72 / var(--tw-bg-opacity, 1));
+    --tw-text-opacity: 1;
+    color: rgb(255 255 255 / var(--tw-text-opacity, 1));
+    --tw-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    --tw-shadow-colored: 0 1px 2px 0 var(--tw-shadow-color);
+    box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
+}
+
+.btn-perigo-cheio:hover {
+    --tw-bg-opacity: 1;
+    background-color: rgb(190 18 60 / var(--tw-bg-opacity, 1));
+}
+
+/* .btn-fantasma: @apply text-slate-600 hover:bg-slate-100 hover:text-slate-900; */
+.btn-fantasma {
+    --tw-text-opacity: 1;
+    color: rgb(71 85 105 / var(--tw-text-opacity, 1));
+}
+
+.btn-fantasma:hover {
+    --tw-bg-opacity: 1;
+    background-color: rgb(241 245 249 / var(--tw-bg-opacity, 1));
+    --tw-text-opacity: 1;
+    color: rgb(15 23 42 / var(--tw-text-opacity, 1));
+}
+
+/* .btn-sm: @apply min-h-[36px] rounded-md px-3 text-[13px]; */
+.btn-sm {
+    min-height: 36px;
+    border-radius: 0.375rem;
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+    font-size: 13px;
+}
+
+/* .btn-icone: @apply w-11 px-0; */
+.btn-icone {
+    width: 2.75rem;
+    padding-left: 0px;
+    padding-right: 0px;
+}
+
+/* .btn-icone.btn-sm: @apply w-9 px-0; */
+.btn-icone.btn-sm {
+    width: 2.25rem;
+    padding-left: 0px;
+    padding-right: 0px;
+}
+
+/* .cartao: @apply rounded-xl border border-slate-200/80 bg-white; box-shadow: var(--sombra-1); */
+.cartao {
+    border-radius: 0.75rem;
+    border-width: 1px;
+    border-color: rgb(226 232 240 / 0.8);
+    --tw-bg-opacity: 1;
+    background-color: rgb(255 255 255 / var(--tw-bg-opacity, 1));
+    box-shadow: var(--sombra-1);
+}
+
+/* Superfície elevada sobre o fundo temático (tela de início) */
+
+/* Superfície elevada sobre o fundo temático (tela de início) */
+/* .superficie: @apply rounded-xl border border-borda bg-white; box-shadow: var(--sombra-1); */
+.superficie {
+    border-radius: 0.75rem;
+    border-width: 1px;
+    --tw-border-opacity: 1;
+    border-color: rgb(var(--borda) / var(--tw-border-opacity, 1));
+    --tw-bg-opacity: 1;
+    background-color: rgb(255 255 255 / var(--tw-bg-opacity, 1));
+    box-shadow: var(--sombra-1);
+}
+
+/* .entrada: @apply block min-h-[44px] w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-primaria focus:ring-2 focus:ring-primaria/15 disabled:bg-slate-50 disabled:text-slate-500; */
+.entrada {
+    display: block;
+    min-height: 44px;
+    width: 100%;
+    min-width: 0px;
+    border-radius: 0.5rem;
+    border-width: 1px;
+    --tw-border-opacity: 1;
+    border-color: rgb(226 232 240 / var(--tw-border-opacity, 1));
+    --tw-bg-opacity: 1;
+    background-color: rgb(255 255 255 / var(--tw-bg-opacity, 1));
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    --tw-text-opacity: 1;
+    color: rgb(15 23 42 / var(--tw-text-opacity, 1));
+    --tw-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    --tw-shadow-colored: 0 1px 2px 0 var(--tw-shadow-color);
+    box-shadow: var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
+    outline: 2px solid transparent;
+    outline-offset: 2px;
+    transition-property: color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;
+    transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;
+    transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    transition-duration: 150ms;
+}
+
+.entrada::placeholder {
+    --tw-text-opacity: 1;
+    color: rgb(148 163 184 / var(--tw-text-opacity, 1));
+}
+
+.entrada:focus {
+    --tw-border-opacity: 1;
+    border-color: rgb(var(--primaria) / var(--tw-border-opacity, 1));
+    --tw-ring-offset-shadow: var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);
+    --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000);
+    --tw-ring-color: rgb(var(--primaria) / 0.15);
+}
+
+.entrada:disabled {
+    --tw-bg-opacity: 1;
+    background-color: rgb(248 250 252 / var(--tw-bg-opacity, 1));
+    --tw-text-opacity: 1;
+    color: rgb(100 116 139 / var(--tw-text-opacity, 1));
+}
+
+/* textarea.entrada: @apply min-h-[96px] py-2.5 leading-relaxed; */
+textarea.entrada {
+    min-height: 96px;
+    padding-top: 0.625rem;
+    padding-bottom: 0.625rem;
+    line-height: 1.625;
+}
+
+/* select.entrada: @apply pr-8; */
+select.entrada {
+    padding-right: 2rem;
+}
+
+/* .rotulo: @apply mb-1.5 block text-[13px] font-semibold text-slate-700; */
+.rotulo {
+    margin-bottom: 0.375rem;
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    --tw-text-opacity: 1;
+    color: rgb(51 65 85 / var(--tw-text-opacity, 1));
+}
+
+/* .ajuda: @apply mt-1.5 block text-xs leading-relaxed text-slate-500; */
+.ajuda {
+    margin-top: 0.375rem;
+    display: block;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    line-height: 1.625;
+    --tw-text-opacity: 1;
+    color: rgb(100 116 139 / var(--tw-text-opacity, 1));
+}
+
+/* .erro-campo: @apply mt-1.5 block text-xs font-semibold text-rose-600; */
+.erro-campo {
+    margin-top: 0.375rem;
+    display: block;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 600;
+    --tw-text-opacity: 1;
+    color: rgb(225 29 72 / var(--tw-text-opacity, 1));
+}
+
+/* .sobretitulo: @apply text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500; */
+.sobretitulo {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    --tw-text-opacity: 1;
+    color: rgb(100 116 139 / var(--tw-text-opacity, 1));
+}
+
+/* .pilula: @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset; */
+.pilula {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    white-space: nowrap;
+    border-radius: 9999px;
+    padding-left: 0.625rem;
+    padding-right: 0.625rem;
+    padding-top: 0.125rem;
+    padding-bottom: 0.125rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 600;
+    --tw-ring-offset-shadow: var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);
+    --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color);
+    box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000);
+    --tw-ring-inset: inset;
+}
+
+/* .marcador: @apply h-4 w-4 shrink-0 rounded border-slate-300 text-primaria focus:ring-primaria/30; */
+.marcador {
+    height: 1rem;
+    width: 1rem;
+    flex-shrink: 0;
+    border-radius: 0.25rem;
+    --tw-border-opacity: 1;
+    border-color: rgb(203 213 225 / var(--tw-border-opacity, 1));
+    --tw-text-opacity: 1;
+    color: rgb(var(--primaria) / var(--tw-text-opacity, 1));
+}
+
+.marcador:focus {
+    --tw-ring-color: rgb(var(--primaria) / 0.3);
+}
