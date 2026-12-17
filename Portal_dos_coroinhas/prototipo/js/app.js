@@ -1,7 +1,7 @@
 // ============================================================================
 // APLICAÇÃO: roteamento por hash, permissões por rota e estrutura da tela
 // Celular: topo compacto + barra de navegação inferior fixa.
-// Desktop (>= 1024px): barra de navegação superior fixa (vidro), com a
+// Desktop (>= 1024px): barra de navegação superior fixa, na cor da comunidade, com a
 // comunidade à esquerda, as seções no centro e o usuário à direita.
 // O tema (cores) acompanha a comunidade ativa: vinho na São Judas Tadeu e
 // azul-marinho na Matriz.

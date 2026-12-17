@@ -821,7 +821,7 @@ body[data-tema="sjt"] { --nav-viva: 176 16 64; }   /* São Judas Tadeu: vinho vi
 .gaveta:not(.aberta) .gaveta-painel { transform: translateX(104%); }
 
 @media (prefers-reduced-motion: reduce) {
-    .animar-entrada > *, .cartao-elevar, .gaveta-painel, .gaveta-fundo, .link-topo::after { animation: none !important; transition: none !important; }
+    .animar-entrada > *, .cartao-elevar, .gaveta-painel, .gaveta-fundo { animation: none !important; transition: none !important; }
 }
 
 .rolagem-x { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
@@ -933,7 +933,6 @@ body[data-tema-login="sjt"] #modal-ativo button:focus-visible { --tw-ring-color:
         border: 0 !important; box-shadow: none !important; padding: 0 !important; margin: 0 !important;
         font-size: 9px;
     }
-    #folha-impressao .colunas-impressao { column-count: 2 !important; }
     #folha-impressao .quebra-evitar { break-inside: avoid; }
     .nao-imprimir { display: none !important; }
 }
@@ -1344,8 +1343,6 @@ body {
     background-color: rgb(255 255 255 / var(--tw-bg-opacity, 1));
     box-shadow: var(--sombra-1);
 }
-
-/* Superfície elevada sobre o fundo temático (tela de início) */
 
 /* Superfície elevada sobre o fundo temático (tela de início) */
 /* .superficie: @apply rounded-xl border border-borda bg-white; box-shadow: var(--sombra-1); */

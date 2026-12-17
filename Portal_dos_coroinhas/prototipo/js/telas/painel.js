@@ -4,12 +4,13 @@
 // e Bloco 2 (Minhas escalas em cartões, em ordem de data). Abaixo, as seções
 // complementares: trocas, vagas abertas do grupo, avisos e missas realizadas.
 // Na frente do cartão fica só o essencial (data, dia, horário, função,
-// status e o botão Recusar). Liturgia, cor litúrgica, prefácio, marcação do
+// status e o botão Solicitar). Liturgia, cor litúrgica, prefácio, marcação do
 // missal e escalados aparecem apenas no modal de detalhes.
-// Regras preservadas: Recusar = falta em 2 etapas (a 1ª recomenda troca; a 2ª
+// Regras preservadas: Solicitar = falta em 2 etapas (a 1ª recomenda troca; a 2ª
 // exige justificativa), troca/substituição, pedidos recebidos, avisos ao
 // remetente (recusa e +1h sem resposta), vagas do grupo e histórico mensal.
-// Alpine.js (CDN) cuida só do filtro dos cartões e das missas realizadas.
+// Alpine.js (CDN) cuida só de "Minhas escalas" (filtro dos cartões e dica da
+// carteira); os cards recolhíveis usam .card-recolhivel, sem Alpine.
 // ============================================================================
 (function () {
     "use strict";
@@ -1211,6 +1212,9 @@
         folha.classList.remove("folha-pendente");
         folha.style.setProperty("--margem-final", getComputedStyle(folha).marginTop);
         folha.style.setProperty("--altura-folha", `${folha.offsetHeight}px`);
+        // Limite final da lista (1ª folha inteira e parte da 2ª) já com a folha
+        // nova no lugar: o papel cresce até a altura final e não encolhe no fim
+        medirListasImpressora();
         folha.classList.add("folha-saindo");
         impressora.classList.add("imprimindo-nova");
         atualizarTotalFaixa(folha);
@@ -2192,11 +2196,9 @@
     });
 
     // Abre um card recolhível antes de mostrar algo dentro dele
-    // (cards recolhíveis pelo próprio estado; os demais pelo "aberto" do Alpine)
+    // (os demais destinos, como a impressora, não recolhem)
     function abrirCardRecolhivel(secao) {
-        if (!secao) return;
-        if (secao.classList.contains("card-recolhivel")) { abrirCard(secao.id); return; }
-        if (window.Alpine && secao._x_dataStack && "aberto" in window.Alpine.$data(secao)) window.Alpine.$data(secao).aberto = true;
+        if (secao && secao.classList.contains("card-recolhivel")) abrirCard(secao.id);
     }
 
     // Leva até o pedido de vaga no card "Vagas abertas" e o realça por um instante

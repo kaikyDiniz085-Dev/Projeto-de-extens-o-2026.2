@@ -751,8 +751,41 @@
         executar(ctx => Regras.aprovarTrocaCoordenacao(ctx.estado, alvo.dataset.id, ctx.membro.id));
     });
 
+    // Reprovar troca ou substituição exige o motivo (mesmo padrão da recusa de chamada)
     UI.registrarAcao("admin-recusar-troca", alvo => {
-        executar(ctx => Regras.reprovarTrocaCoordenacao(ctx.estado, alvo.dataset.id, ctx.membro.id, "Reprovada pela coordenação"));
+        const ctx = Estado.obterContexto();
+        const troca = ctx.estado.trocas.find(t => t.id === alvo.dataset.id);
+        if (!troca) return;
+        const tipo = troca.tipo === "Troca" ? "troca" : "substituição";
+        UI.abrirModal({
+            titulo: `Reprovar ${tipo}`,
+            subtitulo: `${esc(nomeDe(ctx.estado, troca.solicitanteId))} verá o motivo no aviso do pedido.`,
+            corpo: `<div>
+                        <label for="motivo-reprovacao" class="rotulo">Motivo da reprovação <span class="text-rose-600">*</span></label>
+                        <textarea id="motivo-reprovacao" class="entrada" rows="3" placeholder="Explique por que o pedido foi reprovado"></textarea>
+                        <span id="motivo-reprovacao-erro" class="erro-campo hidden">Preencha o motivo antes de confirmar a reprovação.</span>
+                    </div>`,
+            rodape: `<button type="button" class="btn btn-secundario" data-acao="fechar-modal">Cancelar</button>
+                     <button type="button" class="btn btn-perigo-cheio" data-acao="confirmar-reprovar-troca" data-id="${troca.id}">Confirmar reprovação</button>`
+        });
+    });
+
+    UI.registrarAcao("confirmar-reprovar-troca", alvo => {
+        const ctx = Estado.obterContexto();
+        const campo = document.getElementById("motivo-reprovacao");
+        const resultado = Regras.reprovarTrocaCoordenacao(ctx.estado, alvo.dataset.id, ctx.membro.id, campo.value);
+        if (!resultado.ok) {
+            const erro = document.getElementById("motivo-reprovacao-erro");
+            erro.textContent = resultado.mensagem;
+            erro.classList.remove("hidden");
+            campo.setAttribute("aria-invalid", "true");
+            campo.focus();
+            return;
+        }
+        ctx.salvar();
+        UI.fecharModal();
+        UI.avisar(resultado.mensagem);
+        App.atualizar();
     });
 
     UI.registrarAcao("admin-aprovar-vaga", alvo => {
@@ -899,17 +932,23 @@
             return;
         }
         executar(ctx => {
-            if (ctx.estado.membros.some(m => m.nome === nome.toUpperCase())) {
+            // A Matriz, por enquanto, só tem usuários de teste (CLAUDE.md): todo
+            // cadastro feito nela leva o marcador [TESTE] no nome
+            const teste = ctx.comunidade.id === "matriz";
+            const semMarcador = nome.replace(/^\[TESTE\]\s*/i, "").trim().toUpperCase();
+            if (!semMarcador) return { ok: false, mensagem: "Informe o nome do membro." };
+            const nomeFinal = teste ? `[TESTE] ${semMarcador}` : semMarcador;
+            if (ctx.estado.membros.some(m => m.nome.toUpperCase() === nomeFinal)) {
                 return { ok: false, mensagem: "Já existe um membro com esse nome nesta comunidade." };
             }
             ctx.estado.membros.push({
                 id: Estado.novoId(ctx.estado, ctx.comunidade.id),
-                nome: nome.toUpperCase(),
+                nome: nomeFinal,
                 papel,
                 senha,
-                teste: ctx.comunidade.id === "matriz"
+                teste
             });
-            return { ok: true, mensagem: `${nomeExibicao(nome)} cadastrado em ${ctx.comunidade.nome}.` };
+            return { ok: true, mensagem: `${nomeExibicao(nomeFinal)} cadastrado em ${ctx.comunidade.nome}.` };
         });
     });
 

@@ -318,15 +318,18 @@
     }
 
     // A coordenação reprova (pedido ainda com o colega ou já aceito por ele).
+    // O motivo é obrigatório (mínimo 3 letras) e aparece para quem pediu.
     function reprovarTrocaCoordenacao(estado, trocaId, coordenadorId, motivo) {
         const troca = estado.trocas.find(t => t.id === trocaId);
         if (!troca || !trocaAberta(troca)) return falha("Este pedido não está mais pendente.");
+        const texto = String(motivo || "").trim();
+        if (texto.length < TAMANHO_MINIMO_JUSTIFICATIVA) return falha("Preencha o motivo antes de confirmar a reprovação.");
         troca.status = "REPROVADO";
         troca.etapaRecusa = "COORDENACAO";
         troca.decididoPorId = coordenadorId;
         troca.decididoEm = Estado.agora();
-        troca.motivoRecusa = String(motivo || "Reprovada pela coordenação").trim();
-        return sucesso("Pedido reprovado.");
+        troca.motivoRecusa = texto;
+        return sucesso("Pedido reprovado. O motivo foi enviado a quem pediu.");
     }
     // Pedido aguardando resposta há mais de 1 hora (aviso ao remetente).
     function semRespostaHaMaisDeUmaHora(troca) {
