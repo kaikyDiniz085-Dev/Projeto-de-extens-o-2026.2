@@ -7,12 +7,14 @@
 
 
 ## Próximas modificações na tela inicial:
-[ x ] Deixar o card de trocas e substituições parecido com uma mini impressora, fazendo referência ao estilo folha impressa que está dentro deste card.
-[ x ] Deixar todos os ícones do card da missa  linkados a algo, exceto o de troca que já está linkado a página de troca/substituições.
-[ x ] Deixar a escala vísivel ao clicar em uma missa já realizada dentro da página de "missas já realizadas".
+[ ] lá no histórico, ao invés de Faltas informadas, colocar Trocas/substituições.
+[ ] corrigir o logotipo do cabeçalho que está com um fundo branco ao invés do restante do logotipo.
+[ ] Personalizar os ícones de identificação das páginas do desktop e testar uma ideia que vi no app da nubank para o mobile.
+[ ] Possibilidade do usuário poder exportar e baixar seu próprio histórico de acordo com o período definido.
+[ ] Adicionar um faceid como opção de entrada no login.
 [ ] Adicionar um acesso rápido móvel no formao redondo no canto da tela para  grupo dos coroinhas e ao contato da coordenação. (deve ser limpo e altamente intuitivo, não quero algo fixo).
-[ x ] Permitir que o usuário do mobile acesse as telas do portal tanto clicando no ícone da tela como arrastando para a esquerda-direita e direita-esquerda
-[ x ] Alterar a interação dos ícones que identificam as telas (está muito clichê)
+
+
 
 ## Concluído recentemente:
 - [x] criação da "mini impressora" que sai pápeis tracejados trazendo informações sobre substituições/troca
