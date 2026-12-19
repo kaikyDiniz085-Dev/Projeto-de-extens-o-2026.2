@@ -13,7 +13,10 @@
 [ ] Possibilidade do usuário poder exportar e baixar seu próprio histórico de acordo com o período definido.
 [ ] Adicionar um faceid como opção de entrada no login.
 [ ] Adicionar um acesso rápido móvel no formao redondo no canto da tela para  grupo dos coroinhas e ao contato da coordenação. (deve ser limpo e altamente intuitivo, não quero algo fixo).
-
+[ ] fazer com que a tela se estique ao chegar nos seus limites.
+[ ] adicionar um painel de erro personalizado
+[ ] adicionar os visuais que sinalizam que a tela está em carregamento.
+[ ] Ao clicar no cabeçalho deve deve aparecer uma página que mostrará o endereço daquela igreja, horário das missas, pároco,vigário e coordenador da comunidade e imagens reais da igreja. (deve ter a opção de copiar o endereço e linkar ao google maps).
 
 
 ## Concluído recentemente:
