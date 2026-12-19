@@ -144,11 +144,11 @@
     }
 
     // Estados exibidos só como ícones interativos (sem texto visível; o
-    // rótulo fica no aria-label e no title)
-    // isolar = false: o clique no ícone segue para a fileira (ex.: abre os detalhes)
-    function iconeEstado(nomeIcone, rotulo, cor, extra = "", tamanho = "h-[22px] w-[22px]", isolar = true) {
+    // rótulo fica no aria-label e no title). O clique fica isolado no ícone
+    // (data-isolar-clique): só faz o "pop", sem abrir a fileira em volta.
+    function iconeEstado(nomeIcone, rotulo, cor, extra = "", tamanho = "h-[22px] w-[22px]") {
         const desenho = nomeIcone === "carregando" ? UI.iconeGiro(nomeIcone, tamanho) : icone(nomeIcone, tamanho);
-        return `<span class="interativo inline-flex shrink-0 ${isolar ? "cursor-default" : "cursor-pointer"} items-center justify-center ${cor} ${extra}" role="img" aria-label="${esc(rotulo)}" title="${esc(rotulo)}" ${isolar ? "data-isolar-clique" : ""}>${desenho}</span>`;
+        return `<span class="interativo inline-flex shrink-0 cursor-default items-center justify-center ${cor} ${extra}" role="img" aria-label="${esc(rotulo)}" title="${esc(rotulo)}" data-isolar-clique>${desenho}</span>`;
     }
 
     // "Confirmado": indicador fixo de status, já preenchido de verde (css
@@ -1237,8 +1237,9 @@
     }
 
     // ------------------------------------------------------------------------
-    // Comprovante em destaque: o ícone de troca do cartão da missa ergue a
-    // folha vinculada e a traz ao primeiro plano (sem reimprimir nada). A folha
+    // Comprovante em destaque: o clique numa folha do painel (ou num ícone do
+    // cartão da missa que leva a um pedido) ergue a folha e a traz ao primeiro
+    // plano (sem reimprimir nada). A folha
     // sai da posição dela na lista (quando visível) e cresce até o centro da
     // tela; fecha clicando fora, no botão ou com Esc, voltando para a lista.
     // ------------------------------------------------------------------------
@@ -2140,8 +2141,6 @@
                 folha.tabIndex = 0;
                 folha.setAttribute("aria-description", "Abrir comprovante em destaque");
             });
-            // Com folha nova na fila, a impressão de entrada fica para ela (sai
-            // sozinha quando o usuário chegar perto); sem folha nova, imprime tudo
             // Avisos da coordenação: expandidos ao entrar na tela; lista com altura de 2 avisos
             if (info && info.novaTela && avisosRecolhidos) {
                 avisosRecolhidos = false;
@@ -2151,6 +2150,8 @@
             if (info && info.novaTela) restaurarCards();
             [lerListaAvisos(), lerListaVagas(), lerListasImpressora()].forEach(escrever => { if (escrever) escrever(); });
             if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { medirListaAvisos(); medirListaVagas(); medirListasImpressora(); });
+            // Com folha nova na fila, a impressão de entrada fica para ela (sai
+            // sozinha quando o usuário chegar perto); sem folha nova, imprime tudo
             const temFolhaNova = Boolean(document.querySelector("#painel-trocas .folha-pendente"));
             if (info && info.novaTela && !temFolhaNova) imprimirComprovantes();
             vigiarFolhasNovas();

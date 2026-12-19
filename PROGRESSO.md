@@ -1,6 +1,6 @@
 # Controle de Progresso e Atualizações
 
-**Última atualização:** 17/12/2026
+**Última atualização:** 19/12/2026
 
 ## Onde parei (Página inicial):
 * [navegação entre telas renovada (gesto de arrastar no celular, novos ícones da barra) e troca de tela mais rápida; próximo passo: acesso rápido flutuante ao grupo dos coroinhas e ao contato da coordenação]
@@ -8,7 +8,7 @@
 
 ## Próximas modificações na tela inicial:
 [ ] lá no histórico, ao invés de Faltas informadas, colocar Trocas/substituições.
-[ ] corrigir o logotipo do cabeçalho que está com um fundo branco ao invés do restante do logotipo.
+[ ] corrigir o logotipo do cabeçalho que está com um fundo branco ao invés do restante do logotipo. (causa provável: `UI.brasao` em `js/ui.js` envolve a imagem numa caixa com `bg-white`, borda e `p-1`)
 [ ] Personalizar os ícones de identificação das páginas do desktop e testar uma ideia que vi no app da nubank para o mobile.
 [ ] Possibilidade do usuário poder exportar e baixar seu próprio histórico de acordo com o período definido.
 [ ] Adicionar um faceid como opção de entrada no login.
@@ -64,6 +64,7 @@
 - [x] cadastro de membro na Matriz recebe o prefixo `[TESTE]` automaticamente (a Matriz só tem usuários de teste por enquanto; os reais entram quando o portal estiver mais evoluído). Na São Judas o nome fica como digitado
 - [x] coordenação reprovando troca ou substituição: abre janela com motivo obrigatório (mínimo 3 letras), e quem pediu vê o motivo no aviso da impressora. Recusa do colega e reprovação de vaga continuam com um toque, sem motivo (decisão do usuário: motivo só na reprovação da coordenação e ao informar falta)
 - [x] impressora: o papel não encolhe mais no fim da impressão da folha nova (o limite final da lista é medido antes da animação começar; a folha continua saindo por cerca de 2,5 s)
+- [x] 2ª revisão do `/atualizar` (19/12): nenhuma divergência entre o PROGRESSO e o código e nenhuma violação do CLAUDE.md; comentários desatualizados da tela inicial e da impressora corrigidos e removido o caminho sem uso de `iconeEstado` (`isolar=false`), sem mudança visual. Node.js LTS 26.15.1 instalado (com autorização) só para a checagem de sintaxe: todos os JS do protótipo passaram no `node --check`
 
 
 ## Observações / Lembretes técnicos (geral):

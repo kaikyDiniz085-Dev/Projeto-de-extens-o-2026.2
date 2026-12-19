@@ -623,7 +623,7 @@ body[data-tema] { background-color: rgb(var(--fundo)); }
     #painel-trocas .folha-saindo, .imprimindo-nova .led-impressora { animation: none; }
 }
 
-/* ---- Comprovante em destaque (ícone de troca do cartão da missa) ----
+/* ---- Comprovante em destaque (folha do painel ou ícone do cartão da missa) ----
    A folha vinculada é erguida da lista e trazida ao primeiro plano, sobre
    um fundo escurecido e levemente desfocado. Mantém o visual do papel
    térmico: picote em cima e embaixo, faixa Recebido/Enviado e sombra

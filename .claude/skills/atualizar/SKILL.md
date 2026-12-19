@@ -38,7 +38,8 @@ e se o `main` local está à frente de `origin/main`).
     fictícios identificados como `[TESTE]`, sem nenhum usuário real misturado (confira `js/dados.js` e `js/dados-sjt.js`);
   - regras de negócio preservadas (perfis, escalas, prazos com extensão, recusas com motivo, trocas, liturgia com fallback).
 - **Saúde do código**: sintaxe dos JS com `node --check` em cada arquivo, só se o Node
-  estiver instalado (confira com `command -v node`; hoje ele não está nesta máquina; se
+  estiver instalado (confira com `command -v node`; se o PATH ainda não o enxergar, use
+  `"/c/Program Files/nodejs/node.exe"`, onde o Node LTS foi instalado em 19/12/2026; se
   faltar, não instale nada, apenas diga no relatório que essa checagem não foi feita),
   referências quebradas entre arquivos (funções chamadas e não
   definidas, ações `data-acao` sem `UI.registrarAcao`, classes CSS usadas e não definidas
